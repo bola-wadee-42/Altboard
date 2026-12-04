@@ -1,0 +1,26 @@
+name: Publish IPA release
+
+on:
+  workflow_dispatch:
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the IPA branch
+        uses: actions/checkout@v4
+        with:
+          ref: ipa-out
+
+      - name: Create release with the IPA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -lh Sayboard.ipa
+          gh release create sayboard-ipa-1 Sayboard.ipa \
+            --repo "$GITHUB_REPOSITORY" \
+            --target ipa-out \
+            --title "Sayboard IPA (ad-hoc signed, for AltStore/SideStore)" \
+            --notes "Built from the patched fork by the Build IPA workflow."
