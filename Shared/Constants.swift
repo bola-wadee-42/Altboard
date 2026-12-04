@@ -1,7 +1,18 @@
 import Foundation
 
 enum AppGroup {
-  static let identifier = "group.app.sayboard.shared"
+  /// The App Group this build uses. Sideloading tools such as AltStore and SideStore rewrite the
+  /// group name per Apple ID and list the real names under ALTAppGroups in Info.plist, so read
+  /// that first and fall back to the hard-coded name. A `let` keeps it Sendable under Swift 6.
+  static let identifier: String = resolveIdentifier()
+
+  private static func resolveIdentifier() -> String {
+    let base = "group.app.sayboard.shared"
+    guard let groups = Bundle.main.infoDictionary?["ALTAppGroups"] as? [String] else {
+      return base
+    }
+    return groups.first { $0 == base || $0.hasPrefix(base + ".") } ?? base
+  }
 
   static var containerURL: URL? {
     FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: identifier)
