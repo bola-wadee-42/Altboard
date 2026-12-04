@@ -7,6 +7,8 @@ jobs:
   build:
     runs-on: macos-15-intel
     timeout-minutes: 120
+    permissions:
+      contents: write
     steps:
       - name: Check out
         uses: actions/checkout@v4
@@ -102,6 +104,18 @@ jobs:
           name: Sayboard-ipa
           path: Sayboard.ipa
           if-no-files-found: error
+
+      - name: Publish IPA on a temporary branch
+        run: |
+          cp "$GITHUB_WORKSPACE/Sayboard.ipa" "$RUNNER_TEMP/Sayboard.ipa"
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout --orphan ipa-out
+          git rm -rf . -q
+          cp "$RUNNER_TEMP/Sayboard.ipa" Sayboard.ipa
+          git add Sayboard.ipa
+          git commit -q -m "Temporary IPA"
+          git push -f origin ipa-out
 
       - name: Upload build log
         if: always()
