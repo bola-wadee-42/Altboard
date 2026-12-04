@@ -43,7 +43,7 @@ jobs:
       - name: Generate project
         run: xcodegen generate
 
-      - name: Archive (ad-hoc signed, entitlements embedded)
+      - name: Archive (unsigned)
         run: |
           set -o pipefail
           xcodebuild archive \
@@ -55,14 +55,27 @@ jobs:
             -skipPackagePluginValidation \
             -skipMacroValidation \
             CODE_SIGN_STYLE=Manual \
-            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=YES \
+            CODE_SIGNING_ALLOWED=NO \
             DEVELOPMENT_TEAM="" \
             PROVISIONING_PROFILE_SPECIFIER="" \
             SWIFT_TREAT_WARNINGS_AS_ERRORS=NO \
             GCC_TREAT_WARNINGS_AS_ERRORS=NO \
             | tee "$RUNNER_TEMP/build.log" | tail -n 300
+
+      - name: Ad-hoc sign with entitlements
+        run: |
+          APP=$(find "$RUNNER_TEMP/Sayboard.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' | head -n 1)
+          # Xcode refuses ad-hoc signing for the iOS device SDK, so sign here. The entitlements
+          # stay embedded in the signature for AltStore/SideStore to read.
+          if [ -d "$APP/Frameworks" ]; then
+            for F in "$APP"/Frameworks/*; do codesign --force --sign - "$F"; done
+          fi
+          for X in "$APP"/PlugIns/*.appex; do
+            codesign --force --sign - --entitlements SayboardKeyboard/SayboardKeyboard.entitlements "$X"
+          done
+          codesign --force --sign - --entitlements Sayboard/Sayboard.entitlements "$APP"
 
       - name: Show built entitlements
         run: |
