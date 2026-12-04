@@ -1,0 +1,99 @@
+name: Build IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 26.2 if present
+        run: |
+          if [ -d /Applications/Xcode_26.2.app ]; then
+            sudo xcode-select -s /Applications/Xcode_26.2.app/Contents/Developer
+          else
+            echo "Xcode 26.2 not found, using default"
+            ls /Applications | grep -i xcode || true
+          fi
+          xcodebuild -version
+
+      - name: Install tools
+        run: brew install xcodegen swiftformat swiftlint
+
+      - name: Bootstrap llama
+        run: |
+          chmod +x scripts/*.sh
+          scripts/bootstrap-llama.sh
+
+      - name: Use Release for the archive config
+        run: |
+          python3 - <<'PY'
+          import re
+          s = open("project.yml").read()
+          s2 = re.sub(r"(archive:\s*\n\s*config:\s*)AppStore", r"\1Release", s)
+          open("project.yml", "w").write(s2)
+          print("replaced", len(re.findall(r"archive:\s*\n\s*config:\s*Release", s2)), "archive configs")
+          PY
+          grep -n -A1 "archive:" project.yml
+
+      - name: Generate project
+        run: xcodegen generate
+
+      - name: Archive (ad-hoc signed, entitlements embedded)
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project Sayboard.xcodeproj \
+            -scheme Sayboard \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Sayboard.xcarchive" \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=YES \
+            DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            SWIFT_TREAT_WARNINGS_AS_ERRORS=NO \
+            GCC_TREAT_WARNINGS_AS_ERRORS=NO \
+            | tee "$RUNNER_TEMP/build.log" | tail -n 300
+
+      - name: Show built entitlements
+        run: |
+          APP=$(find "$RUNNER_TEMP/Sayboard.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' | head -n 1)
+          echo "App: $APP"
+          codesign -d --entitlements - --xml "$APP" 2>&1 || true
+          for X in "$APP"/PlugIns/*.appex; do
+            echo "Extension: $X"
+            codesign -d --entitlements - --xml "$X" 2>&1 || true
+          done
+
+      - name: Package IPA
+        run: |
+          APP=$(find "$RUNNER_TEMP/Sayboard.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' | head -n 1)
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/Sayboard.ipa" Payload)
+          ls -lh "$GITHUB_WORKSPACE/Sayboard.ipa"
+          unzip -l "$GITHUB_WORKSPACE/Sayboard.ipa" | grep -E 'appex/Info.plist|\.app/Info.plist'
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sayboard-ipa
+          path: Sayboard.ipa
+          if-no-files-found: error
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: ${{ runner.temp }}/build.log
+          if-no-files-found: ignore
