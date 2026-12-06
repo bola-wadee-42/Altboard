@@ -35,8 +35,6 @@
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
-	<key>NSCameraUsageDescription</key>
-	<string>Altboard uses the camera to read text off a page and type it for you. The photo stays on this device.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Altboard needs microphone access to convert your speech to text. All processing happens on-device.</string>
 	<key>UIApplicationSceneManifest</key>

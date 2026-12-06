@@ -1,22 +1,30 @@
+import PhotosUI
 import SwiftUI
 import UIKit
 import Vision
-import VisionKit
 
-/// Takes a photo of a page, reads the text off it with Vision, and hands it over the same way a
-/// dictation is handed over, so the keyboard can paste it anywhere.
+/// Reads the text off a photo with Vision and hands it over the same way a dictation is handed
+/// over, so the keyboard can paste it anywhere. Everything stays on the phone.
 struct ScanTextView: View {
 
   var body: some View {
     Form {
       Section {
-        Button {
-          self.isScanning = true
-        } label: {
-          Label("Scan a Page", systemImage: "doc.viewfinder")
+        PhotosPicker(selection: self.$pickedItem, matching: .images) {
+          Label("Choose a Photo", systemImage: "photo.on.rectangle")
         }
       } footer: {
-        Text("Point the camera at a page and take the shot. Arabic and English are both read, and the photo and text stay on this phone.")
+        Text("Pick a photo of a page, a sign or a screenshot. Arabic and English are both read, and the photo and the text stay on this phone.")
+      }
+
+      if self.isReading {
+        Section {
+          HStack(spacing: 8) {
+            ProgressView()
+            Text("Reading the photo")
+              .foregroundStyle(.secondary)
+          }
+        }
       }
 
       if let errorMessage = self.errorMessage {
@@ -50,37 +58,46 @@ struct ScanTextView: View {
     }
     .navigationTitle("Scan Text")
     .navigationBarTitleDisplayMode(.inline)
-    .sheet(isPresented: self.$isScanning) {
-      DocumentScanner { images in
-        self.isScanning = false
-        self.recognizedText = TextRecognizer.recognize(in: images)
-        self.errorMessage = self.recognizedText.isEmpty ? "No text found in that photo. Try again with more light and the page filling the frame." : nil
-        self.copiedNotice = false
-        self.sentNotice = false
-      }
-      .ignoresSafeArea()
+    .onChange(of: self.pickedItem) { _, item in
+      guard let item else { return }
+      Task { await self.read(item) }
     }
   }
 
-  @State private var isScanning = false
+  @State private var pickedItem: PhotosPickerItem?
+  @State private var isReading = false
   @State private var recognizedText = ""
   @State private var errorMessage: String?
   @State private var copiedNotice = false
   @State private var sentNotice = false
+
+  private func read(_ item: PhotosPickerItem) async {
+    self.isReading = true
+    self.copiedNotice = false
+    self.sentNotice = false
+    defer { self.isReading = false }
+
+    guard
+      let data = try? await item.loadTransferable(type: Data.self),
+      let image = UIImage(data: data)
+    else {
+      self.errorMessage = "That photo could not be opened."
+      self.recognizedText = ""
+      return
+    }
+
+    let text = TextRecognizer.recognize(in: image)
+    self.recognizedText = text
+    self.errorMessage = text.isEmpty
+      ? "No text found in that photo. Try again with more light and the page filling the frame."
+      : nil
+  }
 }
 
 enum TextRecognizer {
 
-  static func recognize(in images: [UIImage]) -> String {
-    var lines = [String]()
-    for image in images {
-      lines.append(contentsOf: self.recognize(in: image))
-    }
-    return lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-  }
-
-  private static func recognize(in image: UIImage) -> [String] {
-    guard let cgImage = image.cgImage else { return [] }
+  static func recognize(in image: UIImage) -> String {
+    guard let cgImage = image.cgImage else { return "" }
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = .accurate
     request.usesLanguageCorrection = true
@@ -89,9 +106,12 @@ enum TextRecognizer {
     do {
       try handler.perform([request])
     } catch {
-      return []
+      return ""
     }
-    return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+    return (request.results ?? [])
+      .compactMap { $0.topCandidates(1).first?.string }
+      .joined(separator: "\n")
+      .trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
   /// Arabic first, then English, but only the languages this device's Vision build actually
@@ -104,62 +124,5 @@ enum TextRecognizer {
     let wanted = ["ar-SA", "ar", "en-US"]
     let available = wanted.filter { supported.contains($0) }
     return available.isEmpty ? ["en-US"] : available
-  }
-}
-
-struct DocumentScanner: UIViewControllerRepresentable {
-
-  let onFinish: ([UIImage]) -> Void
-
-  func makeUIViewController(context: Context) -> VNDocumentCameraViewController {
-    let controller = VNDocumentCameraViewController()
-    controller.delegate = context.coordinator
-    return controller
-  }
-
-  func updateUIViewController(_ uiViewController: VNDocumentCameraViewController, context: Context) {}
-
-  func makeCoordinator() -> Coordinator {
-    Coordinator(onFinish: self.onFinish)
-  }
-
-  final class Coordinator: NSObject, VNDocumentCameraViewControllerDelegate {
-
-    init(onFinish: @escaping ([UIImage]) -> Void) {
-      self.onFinish = onFinish
-    }
-
-    func documentCameraViewController(
-      _ controller: VNDocumentCameraViewController,
-      didFinishWith scan: VNDocumentCameraScan,
-    ) {
-      // The delegate protocol is not main-actor isolated, but these callbacks only ever arrive on
-      // the main thread, so say so once here instead of scattering hops.
-      MainActor.assumeIsolated {
-        var images = [UIImage]()
-        for index in 0 ..< scan.pageCount {
-          images.append(scan.imageOfPage(at: index))
-        }
-        controller.dismiss(animated: true)
-        self.onFinish(images)
-      }
-    }
-
-    func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) {
-      MainActor.assumeIsolated {
-        controller.dismiss(animated: true)
-      }
-    }
-
-    func documentCameraViewController(
-      _ controller: VNDocumentCameraViewController,
-      didFailWithError error: Error,
-    ) {
-      MainActor.assumeIsolated {
-        controller.dismiss(animated: true)
-      }
-    }
-
-    private let onFinish: ([UIImage]) -> Void
   }
 }
