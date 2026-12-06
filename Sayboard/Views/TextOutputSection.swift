@@ -30,6 +30,12 @@ struct TextOutputSection: View {
         Text("Dictation Cleanup")
       }
 
+      NavigationLink {
+        ScanTextView()
+      } label: {
+        Text("Scan Text from a Photo")
+      }
+
       Toggle("Auto-Copy to Clipboard", isOn: self.$alsoCopyToClipboard)
     } header: {
       Text("Text")

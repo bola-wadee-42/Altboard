@@ -165,13 +165,29 @@ struct KeyboardView: View {
           )
           .padding(.top, 8.kbScaled)
           .transition(.identity)
+        } else if self.keyboardState.showClipboardHistory {
+          ClipboardBar(
+            keyboardState: self.keyboardState,
+            onSelect: { text in
+              self.keyboardState.showClipboardHistory = false
+              self.proxy.insertText(text)
+            },
+          )
+          .padding(.top, 8.kbScaled)
+          .transition(.identity)
         }
       }
       .onChange(of: self.keyboardState.showLLMActions) { _, visible in
         self.proxy.setActionBarVisible(visible)
       }
+      .onChange(of: self.keyboardState.showClipboardHistory) { _, visible in
+        self.proxy.setActionBarVisible(visible)
+      }
       .onChange(of: self.keyboardState.isRecording) { _, isRecording in
-        if isRecording { self.keyboardState.showLLMActions = false }
+        if isRecording {
+          self.keyboardState.showLLMActions = false
+          self.keyboardState.showClipboardHistory = false
+        }
       }
       .onChange(of: self.keyboardState.isLLMProcessing) { _, isProcessing in
         if isProcessing { self.keyboardState.showLLMActions = false }

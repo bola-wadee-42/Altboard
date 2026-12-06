@@ -19,8 +19,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -lh Sayboard.ipa
-          gh release create sayboard-ipa-3 Sayboard.ipa \
+          gh release create sayboard-ipa-4 Sayboard.ipa \
             --repo "$GITHUB_REPOSITORY" \
             --target ipa-out \
-            --title "Altboard IPA 1.16.0 (ad-hoc signed, for AltStore/SideStore)" \
-            --notes "1.16.0 (24). Spoken punctuation and self-corrections in Arabic and English, filler and repeated-word cleanup, Arabic punctuation tidying, optional Western digits, dictation start/stop sounds, snippet-based prompt biasing for names, and search in History. Everything from 1.15.0 is included: rewritten app group and extension identifiers are resolved, the paid-only memory entitlement is gone, and Settings > Report a Problem > Copy Diagnostics is still there."
+            --title "Altboard IPA 1.17.0 (ad-hoc signed, for AltStore/SideStore)" \
+            --notes "1.17.0 (25). Clipboard history in the keyboard, and Scan Text: photograph a page and read the text off it with on-device Vision. Included from 1.16.0: Spoken punctuation and self-corrections in Arabic and English, filler and repeated-word cleanup, Arabic punctuation tidying, optional Western digits, dictation start/stop sounds, snippet-based prompt biasing for names, and search in History. Everything from 1.15.0 is included: rewritten app group and extension identifiers are resolved, the paid-only memory entitlement is gone, and Settings > Report a Problem > Copy Diagnostics is still there."

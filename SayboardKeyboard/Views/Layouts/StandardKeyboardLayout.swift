@@ -49,6 +49,18 @@ extension StandardKeyboardLayout {
         TranslateToggleButton(fixedWidth: self.chrome.sideButtonWidth, keyboardState: self.keyboardState)
           .transition(.opacity.combined(with: .scale))
       }
+      if self.keyboardState.hasFullAccess {
+        KeyButton(
+          content: .systemImage("doc.on.clipboard"),
+          fixedWidth: self.chrome.sideButtonWidth,
+          fillOnPress: true,
+          firesHaptic: false,
+        ) {
+          KeyboardClipboard.refresh(into: self.keyboardState)
+          self.keyboardState.showLLMActions = false
+          self.keyboardState.showClipboardHistory.toggle()
+        }
+      }
       Spacer()
       VStack(alignment: .trailing, spacing: 8.5.kbScaled) {
         if self.keyboardState.hasLLMHistory {

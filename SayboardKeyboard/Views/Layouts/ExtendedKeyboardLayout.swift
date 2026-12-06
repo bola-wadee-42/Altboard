@@ -84,6 +84,19 @@ extension ExtendedKeyboardLayout {
         )
         .transition(.opacity.combined(with: .scale))
       }
+      if self.keyboardState.hasFullAccess {
+        KeyButton(
+          content: .systemImage("doc.on.clipboard"),
+          fixedWidth: self.chrome.sideButtonWidth,
+          shape: .pill,
+          fillOnPress: true,
+          firesHaptic: false,
+        ) {
+          KeyboardClipboard.refresh(into: self.keyboardState)
+          self.keyboardState.showLLMActions = false
+          self.keyboardState.showClipboardHistory.toggle()
+        }
+      }
       if self.keyboardState.showsAIButton {
         self.aiButton.transition(.opacity.combined(with: .scale))
       }

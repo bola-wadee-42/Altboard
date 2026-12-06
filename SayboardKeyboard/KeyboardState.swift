@@ -32,6 +32,8 @@ final class KeyboardState: ObservableObject {
   @Published var llmHistoryIndex = -1
   var llmHistorySuffix = ""
   @Published var showLLMActions = false
+  @Published var showClipboardHistory = false
+  @Published var clipboardItems = [String]()
   @Published var llmError: LLMError?
   @Published var dictationOutcome: DictationOutcome?
   @Published var needsInputModeSwitchKey = false
