@@ -87,7 +87,7 @@ private enum DeepLinkValidator {
   @MainActor
   static func isFromKeyboard() -> Bool {
     let settings = SharedSettings()
-    if let source = AppDelegate.lastSourceApplication, source == "app.sayboard.keyboard" {
+    if let source = AppDelegate.lastSourceApplication, PermissionService.matchesSayboardKeyboard(source) {
       _ = settings.consumeKeyboardRequestIfRecent()
       return true
     }

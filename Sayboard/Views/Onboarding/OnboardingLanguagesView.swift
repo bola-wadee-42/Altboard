@@ -128,9 +128,20 @@ struct OnboardingLanguagesView: View {
   private func loadDeviceLanguagesIfNeeded() {
     guard !self.draft.isLoaded else { return }
     let keyboards = UITextInputMode.activeInputModes.compactMap(\.primaryLanguage)
-    self.draft.languages = SpeechModelRecommendation.speechCodes(from: Locale.preferredLanguages + keyboards)
+    var languages = SpeechModelRecommendation.speechCodes(from: Locale.preferredLanguages + keyboards)
+    // An English-language phone in an Arabic-speaking country still needs an Arabic-capable
+    // model; without this the recommendation is an English-only one and Arabic dictation fails.
+    if !languages.contains("ar"), Self.arabicRegions.contains(Locale.current.region?.identifier ?? "") {
+      languages.insert("ar", at: 0)
+    }
+    self.draft.languages = languages
     self.draft.isLoaded = true
   }
+
+  private static let arabicRegions: Set = [
+    "EG", "SA", "AE", "QA", "KW", "BH", "OM", "JO", "LB", "IQ", "SY", "YE",
+    "LY", "TN", "DZ", "MA", "SD", "PS", "MR",
+  ]
 
   private func choose(_ variant: ModelVariant) {
     self.cancelUnfinishedDownload(of: self.previousChoice, replacedBy: variant)

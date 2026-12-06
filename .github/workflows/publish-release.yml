@@ -19,8 +19,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -lh Sayboard.ipa
-          gh release create sayboard-ipa-1 Sayboard.ipa \
+          gh release create sayboard-ipa-2 Sayboard.ipa \
             --repo "$GITHUB_REPOSITORY" \
             --target ipa-out \
-            --title "Sayboard IPA (ad-hoc signed, for AltStore/SideStore)" \
-            --notes "Built from the patched fork by the Build IPA workflow."
+            --title "Altboard IPA 1.15.0 (ad-hoc signed, for AltStore/SideStore)" \
+            --notes "1.15.0 (23). Sideload build: paid-only memory entitlement removed, app group names as rewritten by the sideload tool are resolved, keyboard detection matches the rewritten extension identifier, Settings > Report a Problem > Copy Diagnostics added, Arabic-capable model recommended for Arabic-region devices."

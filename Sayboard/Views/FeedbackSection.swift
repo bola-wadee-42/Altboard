@@ -12,6 +12,15 @@ struct FeedbackSection: View {
       Button("Write an Email") {
         self.openSupportEmail()
       }
+      Button("Copy Diagnostics") {
+        UIPasteboard.general.string = KeyboardDiagnostics.report()
+        self.showsDiagnosticsCopied = true
+      }
+      .alert("Diagnostics Copied", isPresented: self.$showsDiagnosticsCopied) {
+        Button("OK", role: .cancel) { }
+      } message: {
+        Text("Paste it into your message so we can see what the phone sees.")
+      }
     } header: {
       Text("Report a Problem")
     } footer: {
@@ -39,6 +48,7 @@ struct FeedbackSection: View {
 
   @Environment(\.openURL) private var openURL
   @State private var showsMailFallback = false
+  @State private var showsDiagnosticsCopied = false
 
   private func open(_ url: URL?) {
     guard let url else { return }

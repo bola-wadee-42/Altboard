@@ -20,7 +20,17 @@ final class PermissionService: ObservableObject {
 
   static func isKeyboardAddedSync() -> Bool {
     let keyboards = UserDefaults.standard.stringArray(forKey: self.appleKeyboardsKey) ?? []
-    return keyboards.contains(self.sayboardKeyboardId)
+    return keyboards.contains(where: self.matchesSayboardKeyboard)
+  }
+
+  /// True when an enabled-keyboard identifier is ours. Sideloading rewrites the extension's
+  /// bundle identifier, so app.sayboard.keyboard becomes app.sayboard.<TEAM>.keyboard on a
+  /// device installed through AltStore or SideStore. Matching the exact identifier would make
+  /// the app claim the keyboard was never added on every sideloaded build.
+  static func matchesSayboardKeyboard(_ identifier: String) -> Bool {
+    let lower = identifier.lowercased()
+    guard lower.contains("sayboard") else { return false }
+    return lower.contains("keyboard")
   }
 
   func refreshAll() {
@@ -57,7 +67,7 @@ final class PermissionService: ObservableObject {
 
   func refreshKeyboardAdded() {
     let keyboards = UserDefaults.standard.stringArray(forKey: Self.appleKeyboardsKey) ?? []
-    self.isKeyboardAdded = keyboards.contains(Self.sayboardKeyboardId)
+    self.isKeyboardAdded = keyboards.contains(where: Self.matchesSayboardKeyboard)
   }
 
   func refreshFullAccess() {
@@ -66,7 +76,6 @@ final class PermissionService: ObservableObject {
   }
 
   private static let appleKeyboardsKey = "AppleKeyboards"
-  private static let sayboardKeyboardId = "app.sayboard.keyboard"
 
   private let settings = SharedSettings()
   private var fullAccessObserver: DarwinNotificationObserver?

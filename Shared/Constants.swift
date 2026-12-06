@@ -8,10 +8,23 @@ enum AppGroup {
 
   private static func resolveIdentifier() -> String {
     let base = "group.app.sayboard.shared"
-    guard let groups = Bundle.main.infoDictionary?["ALTAppGroups"] as? [String] else {
+    guard let groups = Bundle.main.infoDictionary?["ALTAppGroups"] as? [String], !groups.isEmpty else {
       return base
     }
-    return groups.first { $0 == base || $0.hasPrefix(base + ".") } ?? base
+    // Sideloading tools rewrite app group identifiers to include the signing team, so the names
+    // no longer start with ours: AltStore/SideStore turn group.app.sayboard.shared into
+    // something like group.ABCDE12345.group.app.sayboard.shared. Take an exact match first,
+    // then any group that still mentions sayboard, then whatever they listed.
+    if let exact = groups.first(where: { $0 == base }) { return exact }
+    if let named = groups.first(where: { $0.contains("sayboard") }) { return named }
+    return groups[0]
+  }
+
+  /// One-line state for the in-app diagnostics screen.
+  static var diagnosticsSummary: String {
+    let listed = (Bundle.main.infoDictionary?["ALTAppGroups"] as? [String])?.joined(separator: ",") ?? "none"
+    let container = containerURL?.path ?? "nil"
+    return "group=\(identifier) container=\(container) altGroups=\(listed)"
   }
 
   static var containerURL: URL? {
