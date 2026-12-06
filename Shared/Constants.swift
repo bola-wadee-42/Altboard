@@ -126,6 +126,13 @@ enum SharedKey {
   static let entitlementStatus = "entitlementStatus"
   static let entitlementEnvironment = "entitlementEnvironment"
   static let freeWordsUsed = "freeWordsUsed"
+  static let spokenCommandsEnabled = "spokenCommandsEnabled"
+  static let fillerRemovalEnabled = "fillerRemovalEnabled"
+  static let repeatCollapseEnabled = "repeatCollapseEnabled"
+  static let arabicTidyEnabled = "arabicTidyEnabled"
+  static let westernDigitsEnabled = "westernDigitsEnabled"
+  static let dictationSoundsEnabled = "dictationSoundsEnabled"
+  static let whisperPromptBiasingEnabled = "whisperPromptBiasingEnabled"
 }
 
 enum HistoryRetentionPolicy: String, CaseIterable, Sendable {

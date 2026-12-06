@@ -1,4 +1,5 @@
 import Accelerate
+import AudioToolbox
 @preconcurrency import AVFoundation
 import os
 
@@ -12,6 +13,7 @@ final class AudioRecorder: Sendable {
 
   func startRecording(fileName: String, format: AVAudioFormat) -> URL? {
     guard let directory = HistoryStore.shared.audioDirectoryURL else { return nil }
+    Self.playFeedback(Self.recordingStartSound)
     let fileURL = directory.appendingPathComponent(fileName)
     do {
       let file = try AVAudioFile(forWriting: fileURL, settings: format.settings)
@@ -47,6 +49,7 @@ final class AudioRecorder: Sendable {
       return value
     }
     guard let snapshot else { return nil }
+    Self.playFeedback(Self.recordingStopSound)
     let duration = Date().timeIntervalSince(snapshot.startTime)
     let url = snapshot.audioFile.url
     let samples = Self.downsamplePeaks(snapshot.bufferPeaks, to: self.waveformSampleCount)
@@ -60,6 +63,16 @@ final class AudioRecorder: Sendable {
   }
 
   private let waveformSampleCount = 128
+
+  private static let recordingStartSound: SystemSoundID = 1113
+  private static let recordingStopSound: SystemSoundID = 1104
+
+  /// A short click so you know the recorder is listening without looking at the screen. It plays
+  /// before the file is opened, so it never lands in the recording.
+  private static func playFeedback(_ soundID: SystemSoundID) {
+    guard SharedSettings().dictationSoundsEnabled else { return }
+    AudioServicesPlaySystemSound(soundID)
+  }
 
   private let state = OSAllocatedUnfairLock<MutableState?>(initialState: nil)
 

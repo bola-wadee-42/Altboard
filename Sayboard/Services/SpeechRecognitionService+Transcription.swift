@@ -22,7 +22,11 @@ extension SpeechRecognitionService {
       defaultStyle: self.settings.defaultWritingStyle,
     )
     let formatted = TextStyleFormatter.format(text, style: resolvedStyle)
-    return SnippetExpander.expand(formatted, snippets: self.settings.snippets)
+    let cleaned = DictationCleanup.apply(formatted, options: self.settings.dictationCleanupOptions)
+    if cleaned != formatted {
+      DiagnosticLog.write("cleanup: \(formatted.count) chars -> \(cleaned.count) chars")
+    }
+    return SnippetExpander.expand(cleaned, snippets: self.settings.snippets)
   }
 
   func runFinalTranscription(samples: [Float], stylingHost: String?) async {

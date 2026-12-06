@@ -24,6 +24,12 @@ struct TextOutputSection: View {
         }
       }
 
+      NavigationLink {
+        CleanupSettingsView()
+      } label: {
+        Text("Dictation Cleanup")
+      }
+
       Toggle("Auto-Copy to Clipboard", isOn: self.$alsoCopyToClipboard)
     } header: {
       Text("Text")

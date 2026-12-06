@@ -7,6 +7,7 @@ struct HistoryListView: View {
       .overlay {
         if self.records.isEmpty, !self.showsSetupCard, !self.showsAIOffer { self.emptyState }
       }
+      .searchable(text: self.$query, prompt: Text("Search transcriptions"))
       .navigationTitle("History")
       .onAppear { self.loadRecordsIfChanged() }
       .onChange(of: self.setupChecklist) { OnboardingRecordStore().forgetFinishedPostponements(self.setupChecklist) }
@@ -26,6 +27,7 @@ struct HistoryListView: View {
   private var hasTextModel = false
   @AppStorage(AIButtonOffer.closedKey) private var isAIOfferClosed = false
   @State private var records = [HistoryRecord]()
+  @State private var query = ""
   @State private var loadedModificationDate: Date?
 
   private let store = HistoryStore.shared
@@ -86,6 +88,12 @@ struct HistoryListView: View {
     .padding(.bottom, 4)
   }
 
+  private var displayedRecords: [HistoryRecord] {
+    let needle = self.query.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !needle.isEmpty else { return self.records }
+    return self.records.filter { $0.transcription.localizedCaseInsensitiveContains(needle) }
+  }
+
   private var recordsList: some View {
     ScrollView {
       LazyVStack(spacing: 0) {
@@ -100,9 +108,9 @@ struct HistoryListView: View {
           .historyCard()
         }
         self.privacyHeader
-        ForEach(self.records) { record in
+        ForEach(self.displayedRecords) { record in
           VStack(spacing: 0) {
-            if record.id != self.records.first?.id {
+            if record.id != self.displayedRecords.first?.id {
               Divider()
             }
             HistoryRowView(record: record) {

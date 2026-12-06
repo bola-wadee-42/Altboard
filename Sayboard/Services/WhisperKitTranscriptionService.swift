@@ -147,6 +147,8 @@ final class WhisperKitTranscriptionService: ObservableObject {
     self.loadState = .unloaded
   }
 
+  private static let promptTokenLimit = 200
+
   private static let noSpeechThreshold: Float = 0.6
   private static let logProbThreshold: Float = -1.0
   private static let compressionRatioThreshold: Float = 2.4
@@ -190,7 +192,32 @@ final class WhisperKitTranscriptionService: ObservableObject {
       detectLanguage: lockedLanguage == nil,
       skipSpecialTokens: true,
       wordTimestamps: true,
+      promptTokens: self.promptTokens(),
     )
+  }
+
+  /// Whisper takes a short conditioning prompt before it decodes. Feeding it the user's own names
+  /// and phrases is the cheapest way to stop it mangling them, and it costs no extra memory.
+  private func promptTokens() -> [Int]? {
+    let settings = SharedSettings()
+    settings.synchronize()
+    guard settings.whisperPromptBiasingEnabled else { return nil }
+    guard let tokenizer = self.whisperKit?.tokenizer else { return nil }
+
+    let terms = settings.snippets
+      .filter(\.isEnabled)
+      .flatMap { [$0.trigger, $0.replacement] }
+      .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+      .filter { !$0.isEmpty }
+    guard !terms.isEmpty else { return nil }
+
+    let prompt = terms.joined(separator: "\u{060C} ")
+    let tokens = tokenizer.encode(text: prompt)
+    guard !tokens.isEmpty else { return nil }
+
+    let limited = Array(tokens.suffix(Self.promptTokenLimit))
+    DiagnosticLog.write("whisper: prompt biasing, \(terms.count) terms, \(limited.count) tokens")
+    return limited
   }
 
 }

@@ -398,6 +398,33 @@ struct SharedSettings {
     }
   }
 
+  var dictationCleanupOptions: DictationCleanup.Options {
+    DictationCleanup.Options(
+      spokenCommands: self.boolDefaultingTrue(SharedKey.spokenCommandsEnabled),
+      removeFillers: self.boolDefaultingTrue(SharedKey.fillerRemovalEnabled),
+      collapseRepeats: self.boolDefaultingTrue(SharedKey.repeatCollapseEnabled),
+      tidyArabic: self.boolDefaultingTrue(SharedKey.arabicTidyEnabled),
+      westernDigits: self.defaults.bool(forKey: SharedKey.westernDigitsEnabled),
+    )
+  }
+
+  var dictationSoundsEnabled: Bool {
+    get { self.boolDefaultingTrue(SharedKey.dictationSoundsEnabled) }
+    nonmutating set { self.defaults.set(newValue, forKey: SharedKey.dictationSoundsEnabled) }
+  }
+
+  var whisperPromptBiasingEnabled: Bool {
+    get { self.defaults.bool(forKey: SharedKey.whisperPromptBiasingEnabled) }
+    nonmutating set { self.defaults.set(newValue, forKey: SharedKey.whisperPromptBiasingEnabled) }
+  }
+
+  /// These switches are on unless the user turned them off, so an absent value must read as true
+  /// even though the shared suite has no registered defaults.
+  func boolDefaultingTrue(_ key: String) -> Bool {
+    guard self.defaults.object(forKey: key) != nil else { return true }
+    return self.defaults.bool(forKey: key)
+  }
+
   func isKeyboardRequestRecent(now: TimeInterval = CFAbsoluteTimeGetCurrent()) -> Bool {
     self.defaults.synchronize()
     let timestamp = self.keyboardRequestedDictationAt
