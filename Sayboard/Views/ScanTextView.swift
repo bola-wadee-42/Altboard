@@ -123,7 +123,6 @@ struct DocumentScanner: UIViewControllerRepresentable {
     Coordinator(onFinish: self.onFinish)
   }
 
-  @MainActor
   final class Coordinator: NSObject, VNDocumentCameraViewControllerDelegate {
 
     init(onFinish: @escaping ([UIImage]) -> Void) {
@@ -134,23 +133,31 @@ struct DocumentScanner: UIViewControllerRepresentable {
       _ controller: VNDocumentCameraViewController,
       didFinishWith scan: VNDocumentCameraScan,
     ) {
-      var images = [UIImage]()
-      for index in 0 ..< scan.pageCount {
-        images.append(scan.imageOfPage(at: index))
+      // The delegate protocol is not main-actor isolated, but these callbacks only ever arrive on
+      // the main thread, so say so once here instead of scattering hops.
+      MainActor.assumeIsolated {
+        var images = [UIImage]()
+        for index in 0 ..< scan.pageCount {
+          images.append(scan.imageOfPage(at: index))
+        }
+        controller.dismiss(animated: true)
+        self.onFinish(images)
       }
-      controller.dismiss(animated: true)
-      self.onFinish(images)
     }
 
     func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) {
-      controller.dismiss(animated: true)
+      MainActor.assumeIsolated {
+        controller.dismiss(animated: true)
+      }
     }
 
     func documentCameraViewController(
       _ controller: VNDocumentCameraViewController,
       didFailWithError error: Error,
     ) {
-      controller.dismiss(animated: true)
+      MainActor.assumeIsolated {
+        controller.dismiss(animated: true)
+      }
     }
 
     private let onFinish: ([UIImage]) -> Void
