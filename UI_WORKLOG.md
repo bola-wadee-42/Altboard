@@ -58,3 +58,19 @@ Notes:
   standard/extended layouts keep their status strip.
 - Scan Text and history search needed no code: both were verified present,
   reachable and functional on the lean branch (see findings above).
+
+## Verification (2026-12-09)
+
+- Simulator tests, run 48177121483: **333/341 passed, 42 suites** — the only
+  8 issues are the known stale ones (2 in ModelVariantRankingTests, 6 in
+  SpeechModelRecommendationTests), identical to the 1.21.0 baseline. No new
+  failures; all new code compiled (app + keyboard extension + tests).
+- Build IPA, run 48179987585: **success**.
+- IPA checked by hand: keyboard appex present; app and appex both
+  **1.22.0 (33)**; `RequestsOpenAccess` true; microphone and speech-recognition
+  usage descriptions present in the app plist (the appex plist carries none,
+  same as 1.21.0); background audio mode present.
+- Release `sayboard-ipa-11` published on `ui-1.22.0`; the published asset was
+  downloaded back and its SHA-256 matches the CI artifact byte-for-byte:
+  `1e803162ccb3b00fce6920928703ef47d2bac5e94742e57376d6052185ca1cfc`,
+  5,517,481 bytes.
