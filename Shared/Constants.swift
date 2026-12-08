@@ -137,6 +137,7 @@ enum SharedKey {
   static let dictationTrace = "dictationTrace"
   static let typingLanguage = "typingLanguage"
   static let typingModeEnabled = "typingModeEnabled"
+  static let modelLoaded = "modelLoaded"
 }
 
 enum HistoryRetentionPolicy: String, CaseIterable, Sendable {

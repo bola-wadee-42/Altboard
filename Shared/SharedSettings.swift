@@ -403,6 +403,11 @@ struct SharedSettings {
     nonmutating set { self.defaults.set(newValue, forKey: SharedKey.lastDictationError) }
   }
 
+  var modelLoaded: Bool {
+    get { self.defaults.bool(forKey: SharedKey.modelLoaded) }
+    nonmutating set { self.defaults.set(newValue, forKey: SharedKey.modelLoaded) }
+  }
+
   /// On by default: the typing keyboard is the keyboard. Only an explicit opt-out turns it off.
   var typingModeEnabled: Bool {
     get {

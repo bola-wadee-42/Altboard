@@ -124,6 +124,7 @@ final class SpeechRecognitionService: ObservableObject {
     }
     self.isRecording = false
     self.isStopping = true
+    self.armStopWatchdog()
 
     self.cancelMaxDurationTimer()
     self.session.deactivateTap()
@@ -145,16 +146,36 @@ final class SpeechRecognitionService: ObservableObject {
     self.saveHistoryRecord()
 
     self.isStopping = false
+    self.stopWatchdog?.invalidate()
+    self.stopWatchdog = nil
     self.settings.isRecording = false
     self.settings.dictationSessionToken = nil
     self.settings.synchronize()
     TranscriptionBridge.postDarwinNotification(DarwinNotificationName.dictationStopped)
   }
 
+  /// A model load that never finishes must not leave the app unable to start the next dictation.
+  private func armStopWatchdog() {
+    self.stopWatchdog?.invalidate()
+    self.stopWatchdog = Timer.scheduledTimer(withTimeInterval: 25, repeats: false) { [weak self] _ in
+      Task { @MainActor [weak self] in
+        guard let self, self.isStopping else { return }
+        DictationTrace.add("app: stop watchdog fired, clearing the stuck stopping state")
+        self.isStopping = false
+        self.settings.isRecording = false
+        self.settings.dictationSessionToken = nil
+        self.settings.synchronize()
+        TranscriptionBridge.postDarwinNotification(DarwinNotificationName.dictationStopped)
+      }
+    }
+  }
+
   func loadModelIfAvailable(downloadService: ModelDownloadService) async {
     let selected = self.settings.selectedVariant
     guard let url = downloadService.activeModelFolderURL else { return }
     _ = await self.loadModel(variant: selected, from: url)
+    self.settings.modelLoaded = self.activeLoadState == .loaded
+    DictationTrace.add("app: load finished, state=\(String(describing: self.activeLoadState))")
   }
 
   func reloadModel(variant: ModelVariant, folderURL: URL?) async {
@@ -207,6 +228,7 @@ final class SpeechRecognitionService: ObservableObject {
   private var sessionStatusObserver: DarwinNotificationObserver?
 
   private var maxDurationTimer: Timer?
+  private var stopWatchdog: Timer?
 
   private func armMaxDurationTimer() {
     self.maxDurationTimer?.invalidate()

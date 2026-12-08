@@ -122,7 +122,7 @@ struct MicAnimatedButton: View {
       self.proxy.stopDictation()
     } else if self.keyboardState.isDictationLocked {
       if let url = DeepLink.unlockURL { self.proxy.openURL(url) }
-    } else if self.keyboardState.isSessionActive {
+    } else if self.keyboardState.isSessionActive, SharedSettings().modelLoaded {
       self.proxy.startDictation()
     } else if let url = DeepLink.dictateURL {
       let settings = SharedSettings()

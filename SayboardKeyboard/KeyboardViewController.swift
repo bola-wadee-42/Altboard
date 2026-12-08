@@ -125,6 +125,7 @@ final class KeyboardViewController: UIInputViewController {
 
   private static let staleFallbackTimeout: TimeInterval = 5
   private static let heartbeatStaleThreshold: TimeInterval = 1.5
+  private static var lastDictationRequestAt: CFAbsoluteTime = 0
 
   private static var transcriptionObserver: DarwinNotificationObserver?
   private static var dictationStartedObserver: DarwinNotificationObserver?
@@ -262,6 +263,12 @@ final class KeyboardViewController: UIInputViewController {
     let processing = self.keyboardState.isProcessing
     let recording = self.keyboardState.isRecording
     let _ = self.keyboardState.isSessionActive
+    let now = CFAbsoluteTimeGetCurrent()
+    if now - Self.lastDictationRequestAt < 2.5, !recording {
+      DictationTrace.add("kb: ignoring repeated mic tap")
+      return
+    }
+    Self.lastDictationRequestAt = now
 
     guard !processing, !recording else {
       return
