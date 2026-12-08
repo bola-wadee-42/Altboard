@@ -3,7 +3,6 @@ import UIKit
 
 enum ModelTab: String, CaseIterable {
   case speechRecognition
-  case textProcessing
 
   static let storageKey = "modelsTab"
 }
@@ -17,20 +16,7 @@ struct ModelsView: View, Equatable {
           self.noModelBanner
         }
 
-        Picker(selection: self.$selectedTab) {
-          Text("Speech Recognition").tag(ModelTab.speechRecognition)
-          Text("Text Processing").tag(ModelTab.textProcessing)
-        } label: {
-          EmptyView()
-        }
-        .pickerStyle(.segmented)
-        .padding(.vertical, 4)
-
-        switch self.selectedTab {
-        case .speechRecognition:
-          self.sttContent
-        case .textProcessing:
-        }
+        self.sttContent
       }
       .padding()
       .animation(.easeInOut(duration: 0.25), value: self.selectedTab)
