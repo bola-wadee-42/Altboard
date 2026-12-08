@@ -31,7 +31,7 @@ struct KeyboardLayoutPreview: View {
   }
 
   static func size(for kind: KeyboardKind) -> CGSize {
-    let height = switch kind {
+    let height: CGFloat = switch kind {
     case .standard: Self.standardHeight
     case .extended: Self.extendedHeight
     case .typing: 306
