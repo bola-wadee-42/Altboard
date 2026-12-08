@@ -12,28 +12,48 @@ final class AppleSpeechTranscriptionService: ObservableObject {
   private var recognizer: SFSpeechRecognizer?
   private var isAuthorized = false
 
-  static let localeIdentifier = "ar-SA"
+  /// The locale the recogniser was actually loaded with, once `loadModel` succeeds.
+  private(set) var resolvedLocaleIdentifier: String?
+
+  /// Arabic locales in preference order: Egyptian first, because that is what he speaks, then
+  /// standard Arabic. A locale is only used when iOS lists it in `supportedLocales()` AND its
+  /// recogniser reports on-device support; anything else would either fail or quietly send
+  /// audio to a server, which this engine promises never to do.
+  static let preferredLocaleIdentifiers = ["ar-EG", "ar-SA"]
 
   func loadModel(variant _: ModelVariant) async {
-    guard SFSpeechRecognizer.supportedLocales().contains(Locale(identifier: Self.localeIdentifier)) else {
-      self.loadState = .error("Arabic is not available on this device's on-device speech engine")
-      DictationTrace.add("apple: locale ar-SA not in supportedLocales")
+    let supported = SFSpeechRecognizer.supportedLocales()
+    DictationTrace.add(
+      "apple: checking locales \(Self.preferredLocaleIdentifiers) against \(supported.count) supported locales"
+    )
+
+    for identifier in Self.preferredLocaleIdentifiers {
+      let locale = Locale(identifier: identifier)
+      guard supported.contains(locale) else {
+        DictationTrace.add("apple: \(identifier) not in supportedLocales")
+        continue
+      }
+      guard let candidate = SFSpeechRecognizer(locale: locale) else {
+        DictationTrace.add("apple: \(identifier) recogniser init failed")
+        continue
+      }
+      guard candidate.supportsOnDeviceRecognition else {
+        DictationTrace.add("apple: \(identifier) has no on-device recognition support")
+        continue
+      }
+      self.recognizer = candidate
+      self.resolvedLocaleIdentifier = identifier
+      self.loadState = .loaded
+      DictationTrace.add("apple: ready, on-device Arabic available (\(identifier))")
       return
     }
-    let recognizer = SFSpeechRecognizer(locale: Locale(identifier: Self.localeIdentifier))
-    guard let recognizer else {
-      self.loadState = .error("The on-device Arabic recogniser could not start")
-      DictationTrace.add("apple: SFSpeechRecognizer init failed")
-      return
-    }
-    if !recognizer.supportsOnDeviceRecognition {
-      self.loadState = .error("Arabic on-device recognition is not available on this phone yet")
-      DictationTrace.add("apple: supportsOnDeviceRecognition is false")
-      return
-    }
-    self.recognizer = recognizer
-    self.loadState = .loaded
-    DictationTrace.add("apple: ready, on-device Arabic available")
+
+    let message = "Arabic on-device recognition is not available on this phone yet"
+    self.recognizer = nil
+    self.resolvedLocaleIdentifier = nil
+    self.loadState = .error("\(message)")
+    SharedSettings().lastDictationError = "apple-speech: \(message) (tried \(Self.preferredLocaleIdentifiers.joined(separator: ", ")))"
+    DictationTrace.add("apple: no Arabic locale with on-device support; failing plainly")
   }
 
   func transcribe(audioSamples: [Float]) async -> TranscriptionResult {
