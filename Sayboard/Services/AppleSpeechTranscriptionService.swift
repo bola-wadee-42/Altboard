@@ -147,7 +147,9 @@ final class AppleSpeechTranscriptionService: ObservableObject {
           finish(nil)
         }
       }
-      DispatchQueue.main.asyncAfter(deadline: .now() + 25) {
+      // Bounded well under the stop watchdog (25s): a recognition task that never calls back
+      // must not hold the whole stop path hostage.
+      DispatchQueue.main.asyncAfter(deadline: .now() + 12) {
         task.cancel()
         finish(nil)
       }

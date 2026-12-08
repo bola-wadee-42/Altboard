@@ -110,8 +110,21 @@ final class SpeechRecognitionService: ObservableObject {
     TranscriptionBridge.postDarwinNotification(DarwinNotificationName.dictationStarted)
   }
 
+  /// How long a stop may wait for a model that is still loading before it gives up and lets the
+  /// transcription fail plainly instead of hanging. Loading a model is the app's job while it is
+  /// in the foreground; a stop must never wait on it without a bound (see UI_WORKLOG.md: the
+  /// unbounded wait in this method is what froze the first 1.21.0 dictation on the phone).
+  private static let stopLoadGrace: TimeInterval = 5
+
   func stopRecording() async {
     let _ = String(describing: self.activeLoadState)
+
+    self.settings.synchronize()
+    let discardRequested = self.settings.dictationDiscardRequested
+    if discardRequested {
+      self.settings.dictationDiscardRequested = false
+      self.settings.synchronize()
+    }
 
     guard !self.isStopping else {
       return
@@ -123,24 +136,36 @@ final class SpeechRecognitionService: ObservableObject {
     }
     self.isRecording = false
     self.isStopping = true
+    let stopGeneration = self.stopGeneration
     self.armStopWatchdog()
 
     self.cancelMaxDurationTimer()
     self.session.deactivateTap()
+
+    if discardRequested {
+      DictationTrace.add("app: stop requested as discard, dropping the recording untranscribed")
+      self.discardRecordingFile()
+      self.isStopping = false
+      self.stopWatchdog?.invalidate()
+      self.stopWatchdog = nil
+      self.settings.isRecording = false
+      self.settings.dictationSessionToken = nil
+      self.settings.synchronize()
+      TranscriptionBridge.postDarwinNotification(DarwinNotificationName.dictationStopped)
+      return
+    }
+
     let savedSamples = self.accumulator.samples
     let stylingHost = OnboardingTextEntry.stylingHost(self.settings.hostBundleId)
 
-    if self.activeLoadState != .loaded {
-      let _ = String(describing: self.activeLoadState)
-      if self.activeLoadState == .loading {
-        await self.awaitModelLoad()
-      } else if let downloadService {
-        downloadService.verifyExistingModels()
-        await self.loadModelIfAvailable(downloadService: downloadService)
-      }
+    if self.activeLoadState == .loading {
+      await self.waitForModelReady(grace: Self.stopLoadGrace)
+      guard stopGeneration == self.stopGeneration else { return }
     }
 
     await self.runFinalTranscription(samples: savedSamples, stylingHost: stylingHost)
+
+    guard stopGeneration == self.stopGeneration else { return }
 
     self.saveHistoryRecord()
 
@@ -153,13 +178,40 @@ final class SpeechRecognitionService: ObservableObject {
     TranscriptionBridge.postDarwinNotification(DarwinNotificationName.dictationStopped)
   }
 
-  /// A model load that never finishes must not leave the app unable to start the next dictation.
+  /// Polls the load state until the model is ready or the grace period runs out. Unlike
+  /// `awaitModelLoad()` this always returns: awaiting a WhisperKit load task's value cannot be
+  /// interrupted, and a load that is stuck (for example on damaged model files) would otherwise
+  /// suspend the stop forever.
+  private func waitForModelReady(grace: TimeInterval) async {
+    let deadline = Date().addingTimeInterval(grace)
+    while self.activeLoadState == .loading, Date() < deadline {
+      try? await Task.sleep(nanoseconds: 100_000_000)
+    }
+    if self.activeLoadState == .loading {
+      DictationTrace.add("app: stop proceeding while model still loading after \(Int(grace))s grace")
+    }
+  }
+
+  private func discardRecordingFile() {
+    self.currentTranscription = ""
+    self.currentWordBoundaries = nil
+    if let result = self.audioRecorder.stopRecording() {
+      try? FileManager.default.removeItem(at: result.url)
+    }
+    self.currentAudioFileName = nil
+  }
+
+  /// Last-resort safety only: every await on the stop path is now bounded well below this
+  /// interval, so a firing watchdog means something unforeseen wedged. Firing bumps
+  /// `stopGeneration`, which makes the original stop task bail out silently at its next
+  /// checkpoint instead of resuming later and posting a second `dictationStopped`.
   private func armStopWatchdog() {
     self.stopWatchdog?.invalidate()
     self.stopWatchdog = Timer.scheduledTimer(withTimeInterval: 25, repeats: false) { [weak self] _ in
       Task { @MainActor [weak self] in
         guard let self, self.isStopping else { return }
         DictationTrace.add("app: stop watchdog fired, clearing the stuck stopping state")
+        self.stopGeneration += 1
         self.isStopping = false
         self.settings.isRecording = false
         self.settings.dictationSessionToken = nil
@@ -226,6 +278,7 @@ final class SpeechRecognitionService: ObservableObject {
 
   private var maxDurationTimer: Timer?
   private var stopWatchdog: Timer?
+  private var stopGeneration = 0
 
   private func armMaxDurationTimer() {
     self.maxDurationTimer?.invalidate()
@@ -241,19 +294,6 @@ final class SpeechRecognitionService: ObservableObject {
   private func cancelMaxDurationTimer() {
     self.maxDurationTimer?.invalidate()
     self.maxDurationTimer = nil
-  }
-
-  private func awaitModelLoad() async {
-    switch self.settings.selectedVariant.engine {
-    case .whisperKit:
-      await self.whisperService.waitForLoad()
-    case .parakeet:
-      break // Lean build: engine removed, nothing to wait for.
-    case .moonshine:
-      break // Lean build: engine removed, nothing to wait for.
-    case .appleSpeech:
-      await self.appleService.loadModel(variant: self.settings.selectedVariant)
-    }
   }
 
   private func unloadAllEngines() async {

@@ -385,6 +385,13 @@ struct SharedSettings {
     nonmutating set { defaults.set(newValue, forKey: SharedKey.dictationSessionToken) }
   }
 
+  /// Set by the keyboard's Cancel button during a dictation: the next stop drops the recording
+  /// untranscribed instead of inserting its text. Consumed (cleared) by the app's stop path.
+  var dictationDiscardRequested: Bool {
+    get { self.defaults.bool(forKey: SharedKey.dictationDiscardRequested) }
+    nonmutating set { defaults.set(newValue, forKey: SharedKey.dictationDiscardRequested) }
+  }
+
   var snippets: [Snippet] {
     get {
       guard let data = defaults.data(forKey: SharedKey.snippets) else {
