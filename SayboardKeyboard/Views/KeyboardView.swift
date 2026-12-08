@@ -9,6 +9,39 @@ extension UIColor {
   static let keyPressedBackground = UIColor { traits in
     traits.userInterfaceStyle == .dark ? .systemGray2 : .systemGray4
   }
+
+  // MARK: Typing keyboard theme (Gboard-style, matched to Bola's reference screenshot)
+
+  /// The dark charcoal the whole typing keyboard sits on in dark mode.
+  static let typingBackground = UIColor { traits in
+    traits.userInterfaceStyle == .dark
+      ? UIColor(red: 0.125, green: 0.129, blue: 0.141, alpha: 1)
+      : UIColor(red: 0.847, green: 0.859, blue: 0.878, alpha: 1)
+  }
+
+  static let typingKeyBackground = UIColor { traits in
+    traits.userInterfaceStyle == .dark
+      ? UIColor(red: 0.235, green: 0.251, blue: 0.263, alpha: 1)
+      : .white
+  }
+
+  static let typingKeyPressedBackground = UIColor { traits in
+    traits.userInterfaceStyle == .dark
+      ? UIColor(red: 0.373, green: 0.388, blue: 0.408, alpha: 1)
+      : UIColor(red: 0.725, green: 0.745, blue: 0.780, alpha: 1)
+  }
+
+  /// Toolbar, bottom-row and other non-letter keys sit a shade deeper than letter keys.
+  static let typingFunctionKeyBackground = UIColor { traits in
+    traits.userInterfaceStyle == .dark
+      ? UIColor(red: 0.169, green: 0.180, blue: 0.200, alpha: 1)
+      : UIColor(red: 0.749, green: 0.769, blue: 0.800, alpha: 1)
+  }
+
+  /// The big blue circular return key from the reference screenshot — same blue in both modes.
+  static let typingReturnKeyBackground = UIColor(
+    red: 0.239, green: 0.510, blue: 0.957, alpha: 1,
+  )
 }
 
 extension View {
@@ -50,6 +83,7 @@ struct KeyboardProxy {
   let openURL: (URL) -> Void
   let startDictation: () -> Void
   let stopDictation: () -> Void
+  let cancelDictation: () -> Void
   let resolveHost: () -> Void
   let adjustTextPosition: (Int) -> Void
   let setActionBarVisible: (Bool) -> Void
@@ -102,17 +136,23 @@ struct RectKeyStyle: ButtonStyle {
   var pressEffect = true
   var fillOnPress = false
   var pressedBinding: Binding<Bool>?
+  /// Theme overrides (typing keyboard). Nil keeps the standard keyboard colours.
+  var fillColor: Color?
+  var pressedFillColor: Color?
+  var keyHeight: CGFloat?
 
   func makeBody(configuration: Configuration) -> some View {
     let showPressed = configuration.isPressed && self.pressEffect
-    let fill = Color(showPressed ? .keyPressedBackground : .keyBackground)
+    let fill = showPressed
+      ? (self.pressedFillColor ?? Color(.keyPressedBackground))
+      : (self.fillColor ?? Color(.keyBackground))
     return configuration.label
       .symbolVariant(self.fillOnPress && configuration.isPressed ? .fill : .none)
       .contentTransition(.identity)
       .transaction(value: configuration.isPressed) { $0.animation = nil }
       .foregroundStyle(.primary)
       .frame(maxWidth: self.fixedWidth ?? .infinity)
-      .frame(width: self.fixedWidth, height: KeyboardChromeMetrics.keyHeight)
+      .frame(width: self.fixedWidth, height: self.keyHeight ?? KeyboardChromeMetrics.keyHeight)
       .keyBackground(shape: self.shape, fill: fill, isPressed: showPressed)
       .onChange(of: configuration.isPressed) { _, new in
         self.pressedBinding?.wrappedValue = new
@@ -150,6 +190,12 @@ struct KeyboardView: View {
         }
       }
       .padding(.top, 14.5.kbScaled)
+      .background {
+        if self.keyboardState.keyboardKind == .typing {
+          Color(.typingBackground)
+            .ignoresSafeArea()
+        }
+      }
       .overlay(alignment: .top) {
         if self.keyboardState.showClipboardHistory {
           ClipboardBar(

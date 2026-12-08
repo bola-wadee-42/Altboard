@@ -7,15 +7,21 @@ struct SpaceBarKey: View {
   let onCursorMove: (Int) -> Void
   var languageLabel: String?
   var onSwitchLanguage: (() -> Void)?
+  /// Theme overrides (typing keyboard). Nil keeps the standard keyboard colours.
+  var fillColor: Color?
+  var pressedFillColor: Color?
+  var barHeight: CGFloat?
 
   var body: some View {
     self.label
       .foregroundStyle(.primary)
       .frame(maxWidth: .infinity)
-      .frame(height: 45.kbScaled)
+      .frame(height: self.barHeight ?? 45.kbScaled)
       .background {
         RoundedRectangle(cornerRadius: 8.5.kbScaled, style: .continuous)
-          .fill(Color(self.isPressed ? .keyPressedBackground : .keyBackground))
+          .fill(self.isPressed
+            ? (self.pressedFillColor ?? Color(.keyPressedBackground))
+            : (self.fillColor ?? Color(.keyBackground)))
           .keyPressTransition(isPressed: self.isPressed)
       }
       .gesture(

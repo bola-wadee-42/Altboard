@@ -325,6 +325,19 @@ extension KeyboardViewController {
     self.startProcessingTimeout()
   }
 
+  /// The recording panel's Cancel: same stop request, but flagged so the app drops the
+  /// recording untranscribed instead of inserting its text.
+  func cancelDictationViaDarwin() {
+    self.saveHostBundleId()
+    let settings = SharedSettings()
+    settings.dictationDiscardRequested = true
+    settings.synchronize()
+    self.keyboardState.isProcessing = true
+    self.keyboardState.stopLevelPolling()
+    TranscriptionBridge.postDarwinNotification(DarwinNotificationName.requestStopDictation)
+    self.startProcessingTimeout()
+  }
+
   private func setupSessionLifecycleObservers() {
     Self.sessionStartedObserver?.stopObserving()
     Self.sessionEndedObserver?.stopObserving()
@@ -457,6 +470,9 @@ extension KeyboardViewController {
       },
       stopDictation: { [weak self] in
         self?.stopDictationViaDarwin()
+      },
+      cancelDictation: { [weak self] in
+        self?.cancelDictationViaDarwin()
       },
       resolveHost: { [weak self] in
         self?.saveHostBundleId()

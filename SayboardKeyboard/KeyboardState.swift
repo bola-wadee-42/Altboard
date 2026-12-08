@@ -44,6 +44,7 @@ final class KeyboardState: ObservableObject {
   @Published var isShifted = false
   @Published var typingPunctuation = false
   @Published var showEmojiPanel = false
+  @Published var showSnippetPanel = false
   @Published var isDictationLocked = false
   @Published var showsMicHint = false
 
@@ -74,7 +75,12 @@ final class KeyboardState: ObservableObject {
   func bootstrapLayoutSettings() {
     self.settings.synchronize()
     self.keyboardKind = self.settings.typingModeEnabled ? .typing : self.settings.keyboardKind
-    self.typingLanguage = self.settings.typingLanguage
+    // Arabic first, every time the keyboard opens: he writes Arabic, English is the exception.
+    // A language he saved by swiping in an earlier session must not greet him on the next one;
+    // the spacebar swipe still switches for the rest of the current session (and refresh()
+    // below keeps that in-session choice, because the swipe writes the same setting).
+    self.typingLanguage = .arabic
+    self.settings.typingLanguage = .arabic
     self.keyboardHapticsEnabled = self.settings.keyboardHapticsEnabled
   }
 

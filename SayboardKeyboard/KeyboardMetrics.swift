@@ -6,7 +6,7 @@ enum KeyboardMetrics {
 
   static let baseHeight: CGFloat = 240
   static let baseExtendedHeight: CGFloat = 289.5
-  static let baseTypingHeight: CGFloat = 306
+  static let baseTypingHeight: CGFloat = 356
   static let baseActionBarExtra: CGFloat = 42
 
   static let height: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 293 : baseHeight

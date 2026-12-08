@@ -18,6 +18,10 @@ struct KeyButton: View {
   var calloutRowSpacing: CGFloat = 0
   var calloutAlignment = KeyCalloutAlignment.center
   var firesHaptic = true
+  /// Theme overrides (typing keyboard). Nil keeps the standard keyboard colours and height.
+  var fillColor: Color?
+  var pressedFillColor: Color?
+  var keyHeight: CGFloat?
   let action: () -> Void
 
   var body: some View {
@@ -33,6 +37,9 @@ struct KeyButton: View {
       pressEffect: self.pressEffect,
       fillOnPress: self.fillOnPress,
       pressedBinding: self.showsCallout ? self.$isPressed : nil,
+      fillColor: self.fillColor,
+      pressedFillColor: self.pressedFillColor,
+      keyHeight: self.keyHeight,
     ))
     .overlay(alignment: .top) {
       if self.showsCallout {

@@ -39,6 +39,12 @@ enum KeyboardLayouts {
     }
   }
 
+  /// The ones that live on the strip above the toolbar, reachable without opening any panel.
+  static let frequentEmoji: [String] = [
+    "😂", "❤️", "😊", "👍", "🙏", "🔥", "😍", "🤣", "😅", "🥰",
+    "🌹", "☕", "✅", "😎", "🤲", "💯", "🎉", "😴", "🤔", "👏",
+  ]
+
   /// A short list he can reach in one tap. Not the system picker: iOS does not let a third-party
   /// keyboard open the system emoji keyboard, so this is our own panel.
   static let emoji: [String] = [

@@ -47,6 +47,8 @@ struct MicAnimatedButton: View {
 
   let sizing: MicSizing
   let proxy: KeyboardProxy
+  /// Theme override (typing keyboard toolbar). Nil keeps the standard key colour.
+  var buttonFill: Color?
 
   @ObservedObject var keyboardState: KeyboardState
 
@@ -58,6 +60,7 @@ struct MicAnimatedButton: View {
       width: self.sizing.buttonWidth,
       height: self.sizing.buttonHeight,
       cornerRadius: self.sizing.cornerRadius,
+      fill: self.buttonFill ?? Color(.keyBackground),
     ))
     .allowsHitTesting(!self.keyboardState.isProcessing)
     .onChange(of: self.keyboardState.isRecording, self.handleRecordingChanged)
@@ -207,6 +210,7 @@ struct MicButtonWithPulse: View {
   let sizing: MicSizing
   let proxy: KeyboardProxy
   var reservesPulseSpace = true
+  var buttonFill: Color?
 
   @ObservedObject var keyboardState: KeyboardState
 
@@ -232,7 +236,12 @@ struct MicButtonWithPulse: View {
   }
 
   private var micButton: some View {
-    MicAnimatedButton(sizing: self.sizing, proxy: self.proxy, keyboardState: self.keyboardState)
+    MicAnimatedButton(
+      sizing: self.sizing,
+      proxy: self.proxy,
+      buttonFill: self.buttonFill,
+      keyboardState: self.keyboardState,
+    )
       .overlay(alignment: .leading) {
         if self.keyboardState.showsMicHint {
           MicHintArrow()
@@ -255,13 +264,14 @@ struct MicButtonStyle: ButtonStyle {
   let width: CGFloat
   let height: CGFloat
   let cornerRadius: CGFloat
+  var fill = Color(.keyBackground)
 
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
       .foregroundStyle(.primary)
       .frame(width: self.width, height: self.height)
       .background {
-        RoundedRectangle(cornerRadius: self.cornerRadius, style: .continuous).fill(Color(.keyBackground))
+        RoundedRectangle(cornerRadius: self.cornerRadius, style: .continuous).fill(self.fill)
       }
   }
 }
