@@ -398,6 +398,11 @@ struct SharedSettings {
     }
   }
 
+  var lastDictationError: String? {
+    get { self.defaults.string(forKey: SharedKey.lastDictationError) }
+    nonmutating set { self.defaults.set(newValue, forKey: SharedKey.lastDictationError) }
+  }
+
   var dictationCleanupOptions: DictationCleanup.Options {
     DictationCleanup.Options(
       spokenCommands: self.boolDefaultingTrue(SharedKey.spokenCommandsEnabled),

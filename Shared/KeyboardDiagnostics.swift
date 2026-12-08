@@ -1,4 +1,5 @@
 import Foundation
+import os
 import UIKit
 
 /// Builds the one block of text we cannot get from outside the phone: whether iOS registered the
@@ -30,6 +31,9 @@ enum KeyboardDiagnostics {
 
     let settings = SharedSettings()
     lines.append("variant=\(settings.selectedVariant.rawValue) outcome=\(settings.lastDictationOutcome?.rawValue ?? "none")")
+    lines.append("freeMemory=\(os_proc_available_memory() / 1_000_000)MB footprint=\(ProcessFootprint.residentMB())MB")
+    lines.append("modelFiles=\(Self.modelFiles(for: settings.selectedVariant))")
+    lines.append("lastError=\(settings.lastDictationError ?? "none")")
     return lines.joined(separator: "\n")
   }
 
@@ -44,6 +48,19 @@ enum KeyboardDiagnostics {
   /// recognise means the user has already added us, not merely that iOS knows about us.
   private static func isEnabledSayboardKeyboard(_ identifier: String) -> Bool {
     self.matchesSayboardKeyboard(identifier)
+  }
+
+  /// Names only, no contents: enough to tell a complete download from a half-extracted one.
+  private static func modelFiles(for variant: ModelVariant) -> String {
+    let root = FileManager.default
+      .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+      .appendingPathComponent("Models", isDirectory: true)
+      .appendingPathComponent(variant.rawValue, isDirectory: true)
+    guard
+      let items = try? FileManager.default.contentsOfDirectory(atPath: root.path),
+      !items.isEmpty
+    else { return "none" }
+    return items.sorted().prefix(20).joined(separator: ",")
   }
 
   private static func pluginBundles() -> [String] {

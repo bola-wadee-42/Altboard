@@ -36,6 +36,7 @@ extension SpeechRecognitionService {
     guard !samples.isEmpty else {
       DiagnosticLog.write("transcribe: ABORT — 0 samples reached the model")
       self.settings.lastDictationOutcome = .engineFailed
+      self.settings.lastDictationError = "no audio captured (0 samples), engine=\(String(describing: engine))"
       return
     }
 
@@ -52,9 +53,17 @@ extension SpeechRecognitionService {
       }
 
     switch result {
-    case .text: self.settings.lastDictationOutcome = nil
-    case .noSpeech: self.settings.lastDictationOutcome = .noSpeech
-    case .failed: self.settings.lastDictationOutcome = .engineFailed
+    case .text:
+      self.settings.lastDictationOutcome = nil
+      self.settings.lastDictationError = nil
+    case .noSpeech:
+      self.settings.lastDictationOutcome = .noSpeech
+      self.settings.lastDictationError = "no speech detected by \(String(describing: engine))"
+    case .failed(let message):
+      self.settings.lastDictationOutcome = .engineFailed
+      self.settings.lastDictationError =
+        "engine=\(String(describing: engine)) variant=\(self.settings.selectedVariant.rawValue) "
+        + "load=\(loadState) samples=\(samples.count) error=\(message)"
     }
 
     if case .text(let output) = result {

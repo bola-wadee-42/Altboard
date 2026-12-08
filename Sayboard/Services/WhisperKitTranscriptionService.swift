@@ -37,6 +37,18 @@ final class WhisperKitTranscriptionService: ObservableObject {
     self.loadGeneration += 1
     let expectedGen = self.loadGeneration
     self.loadState = .loading
+    let availableMB = Int(os_proc_available_memory() / 1_000_000)
+    if availableMB > 0, availableMB < variant.ramRequirementMB {
+      let message = "Not enough free memory for \(variant.displayName) "
+        + "(\(availableMB)MB free, about \(variant.ramRequirementMB)MB needed)"
+      self.loadState = .error(message)
+      DiagnosticLog.write("whisper: PREFLIGHT FAILED \(message)")
+      SharedSettings().lastDictationError =
+        "whisper preflight: not enough free memory, variant=\(variant.rawValue) "
+        + "free=\(availableMB)MB need=\(variant.ramRequirementMB)MB"
+      return
+    }
+
     let compute = Self.computeOptions(for: variant)
     let computeMode = compute == nil ? "default (ANE)" : "cpuOnly"
     let footprintBefore = ProcessFootprint.residentMB()
@@ -75,6 +87,7 @@ final class WhisperKitTranscriptionService: ObservableObject {
           guard let self, expectedGen == self.loadGeneration else { return }
           self.loadState = .error(errorMessage)
           DiagnosticLog.write("whisper: MODEL LOAD FAILED \(errorDetail)")
+          SharedSettings().lastDictationError = "whisper load failed: \(errorDetail)"
         }
       }
     }

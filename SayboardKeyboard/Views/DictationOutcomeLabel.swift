@@ -25,15 +25,23 @@ struct DictationOutcomeLabel: View {
   private static let visibleDuration = Duration.seconds(4)
 
   private var labelText: Text {
-    let text = Text(self.message)
+    let text = self.message
     guard self.outcome == .engineFailed else { return text }
     return Text(verbatim: "\u{26A0}\u{FE0F} ") + text
   }
 
-  private var message: LocalizedStringKey {
+  private var message: Text {
     switch self.outcome {
-    case .noSpeech: "No speech recognized. Try speaking again"
-    case .engineFailed: "Dictation failed. Try a different speech model in Altboard"
+    case .noSpeech: Text("No speech recognized. Try speaking again")
+    case .engineFailed:
+      let error = (SharedSettings().lastDictationError ?? "").lowercased()
+      if error.contains("not enough free memory") {
+        return Text("Not enough memory for this model. Pick a smaller one in Altboard")
+      }
+      if error.contains("whisper load failed") {
+        return Text("This model did not load. Re-download it in Altboard")
+      }
+      return Text("Dictation failed. Try a different speech model in Altboard")
     }
   }
 }
