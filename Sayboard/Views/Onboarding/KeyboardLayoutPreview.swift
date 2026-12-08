@@ -21,6 +21,7 @@ struct KeyboardLayoutPreview: View {
       switch self.kind {
       case .standard: self.standardLayout
       case .extended: self.extendedLayout
+      case .typing: self.extendedLayout
       }
     }
     .padding(.top, Self.topPadding)
@@ -30,7 +31,12 @@ struct KeyboardLayoutPreview: View {
   }
 
   static func size(for kind: KeyboardKind) -> CGSize {
-    CGSize(width: Self.width, height: kind == .standard ? Self.standardHeight : Self.extendedHeight)
+    let height = switch kind {
+    case .standard: Self.standardHeight
+    case .extended: Self.extendedHeight
+    case .typing: 306
+    }
+    return CGSize(width: Self.width, height: height)
   }
 
   private static let width: CGFloat = 390
