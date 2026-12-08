@@ -1,4 +1,5 @@
 name: Test (Simulator)
+# Runs the Sayboard unit tests on an iOS Simulator (GitHub macOS runner).
 
 on:
   workflow_dispatch:
