@@ -72,7 +72,4 @@ extension StandardKeyboardLayout {
     }
     .animation(.easeInOut(duration: 0.35), value: self.keyboardState.selectedVariantSupportsTranslation)
   }
-
-
-  @ViewBuilder
 }
