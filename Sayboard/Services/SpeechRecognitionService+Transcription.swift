@@ -48,7 +48,7 @@ extension SpeechRecognitionService {
       case .whisperKit:
         await self.whisperService.transcribe(audioSamples: samples)
       case .parakeet:
-        await self.parakeetService.transcribe(audioSamples: samples)
+        .failed("Parakeet was removed in this build")
       case .moonshine:
         await self.moonshineService.transcribe(audioSamples: samples)
       case .appleSpeech:

@@ -1,5 +1,3 @@
-import FluidAudio
-
 import SwiftUI
 import UIKit
 
@@ -138,9 +136,7 @@ private final class AppServices {
 struct SayboardApp: App {
 
   init() {
-    ModelHub.offlineMode = true
     HostApplicationMonitor.start()
-    ParakeetV3JointMigration.runIfNeeded()
     Self.configureDefaultLanguageIfNeeded()
     let settings = SharedSettings()
     settings.synchronize()

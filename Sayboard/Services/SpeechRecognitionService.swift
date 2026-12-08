@@ -1,6 +1,5 @@
 import AVFoundation
 import Combine
-import FluidAudio
 
 import SwiftUI
 
@@ -26,7 +25,6 @@ final class SpeechRecognitionService: ObservableObject {
 
   let session = BackgroundAudioSession()
   let whisperService = WhisperKitTranscriptionService()
-  let parakeetService = ParakeetTranscriptionService()
   let moonshineService = MoonshineTranscriptionService()
   let appleService = AppleSpeechTranscriptionService()
   weak var downloadService: ModelDownloadService?
@@ -43,7 +41,7 @@ final class SpeechRecognitionService: ObservableObject {
   var activeLoadState: ModelLoadState {
     switch self.settings.selectedVariant.engine {
     case .whisperKit: self.whisperService.loadState
-    case .parakeet: self.parakeetService.loadState
+    case .parakeet: .unloaded // Lean build: Parakeet engine removed; case kept so saved settings still decode.
     case .moonshine: self.moonshineService.loadState
     case .appleSpeech: self.appleService.loadState
     }
@@ -258,7 +256,7 @@ final class SpeechRecognitionService: ObservableObject {
     case .whisperKit:
       await self.whisperService.waitForLoad()
     case .parakeet:
-      await self.parakeetService.waitForLoad()
+      break // Lean build: engine removed, nothing to wait for.
     case .moonshine:
       await self.moonshineService.waitForLoad()
     case .appleSpeech:
@@ -266,17 +264,8 @@ final class SpeechRecognitionService: ObservableObject {
     }
   }
 
-  private func parakeetModelVersion(for variant: ModelVariant) -> AsrModelVersion {
-    switch variant {
-    case .parakeetV2: .v2
-    case .parakeetV3: .v3
-    default: .v3
-    }
-  }
-
   private func unloadAllEngines() async {
     await self.whisperService.unloadModel()
-    await self.parakeetService.unloadModel()
     self.moonshineService.unloadModel()
   }
 
@@ -305,9 +294,6 @@ final class SpeechRecognitionService: ObservableObject {
     }
 
     self.session.activateTap(accumulator: self.accumulator, recorder: self.audioRecorder)
-    if self.settings.selectedVariant.engine == .parakeet {
-      self.parakeetService.warmUpIfEvicted()
-    }
   }
 
 }
@@ -401,12 +387,9 @@ extension SpeechRecognitionService: ModelLoading {
       return self.whisperService.loadState == .loaded
 
     case .parakeet:
-      let version = self.parakeetModelVersion(for: variant)
-      await self.parakeetService.loadModel(from: url, version: version)
-      if self.isRecording {
-        self.parakeetService.warmUpIfEvicted()
-      }
-      return self.parakeetService.loadState == .loaded
+      // Lean build: Parakeet was removed (no Arabic, too heavy for a 3 GB phone). Saved
+      // selections of it are already redirected to Whisper Base by SharedSettings.
+      return false
 
     case .moonshine:
       guard let arch = variant.moonshineModelArch else { return false }
