@@ -6,14 +6,9 @@ import UIKit
 
 final class KeyboardViewController: UIInputViewController {
 
-  static var llmCompleteObserver: DarwinNotificationObserver?
-  static var llmFailedObserver: DarwinNotificationObserver?
-  static var llmStartedObserver: DarwinNotificationObserver?
   nonisolated(unsafe) static weak var activeInstance: KeyboardViewController?
 
-  var llmOriginalText = ""
   var isPerformingHistoryNavigation = false
-  var pendingAutoActionText: String?
   var previousSpaceTap: PeriodShortcut.Tap?
 
   let keyboardState = KeyboardState()
@@ -54,7 +49,6 @@ final class KeyboardViewController: UIInputViewController {
     self.setupTranscriptionObserver()
     self.setupSessionObservers()
     self.setupForegroundObserver()
-    self.setupLLMObservers()
     self.setupDictationLockObserver()
     self.keyboardState.onStaleLevelDetected = { [weak self] in
       guard let self else { return }
@@ -104,10 +98,6 @@ final class KeyboardViewController: UIInputViewController {
       self.keyboardState.clearLLMHistory()
     }
     TranscriptionBridge.clearTranscription()
-
-    if self.autoApplyLLMIfNeeded(directText: text) {
-      return
-    }
 
     DiagnosticLog.write("keyboard: inserting \(text.count) chars into textDocumentProxy")
     self.insertSpacedText(text)
@@ -195,7 +185,6 @@ final class KeyboardViewController: UIInputViewController {
     self.pingValidator.startIfNeeded(for: self.keyboardState)
     self.keyboardState.appearedAt = CFAbsoluteTimeGetCurrent()
     self.insertTranscribedText()
-    self.checkForPendingLLMResult()
   }
 
   private func setupSessionObservers() {
@@ -245,9 +234,6 @@ final class KeyboardViewController: UIInputViewController {
 
   private func finalizeProcessingPipeline() {
     self.keyboardState.isProcessing = false
-    if self.keyboardState.isLLMProcessing {
-      self.startProcessingTimeout()
-    }
   }
 
   private func deleteAllText() {
@@ -351,7 +337,7 @@ extension KeyboardViewController {
         let isProc = vc.keyboardState.isProcessing
         vc.pingValidator.cancel()
         vc.keyboardState.isSessionActive = true
-        if isProc || vc.keyboardState.isLLMProcessing {
+        if isProc {
           vc.receivedPingDuringProcessing = true
         } else {
           vc.cancelProcessingTimeout()
@@ -475,15 +461,10 @@ extension KeyboardViewController {
       resolveHost: { [weak self] in
         self?.saveHostBundleId()
       },
-      requestLLMProcessing: { [weak self] action, customPromptId in
-        self?.requestLLMProcessing(action: action, customPromptId: customPromptId)
-      },
       adjustTextPosition: { [weak self] offset in
         self?.previousSpaceTap = nil
         self?.textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
       },
-      undoLLM: { [weak self] in self?.undoLLM() },
-      redoLLM: { [weak self] in self?.redoLLM() },
       setActionBarVisible: { [weak self] visible in
         self?.updateKeyboardHeight(actionBarVisible: visible)
       },
@@ -548,6 +529,5 @@ extension KeyboardViewController {
     guard self.hasDeferredAppearanceInsert else { return }
     self.hasDeferredAppearanceInsert = false
     self.insertTranscribedText()
-    self.checkForPendingLLMResult()
   }
 }

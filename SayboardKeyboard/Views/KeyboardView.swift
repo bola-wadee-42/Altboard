@@ -51,10 +51,7 @@ struct KeyboardProxy {
   let startDictation: () -> Void
   let stopDictation: () -> Void
   let resolveHost: () -> Void
-  let requestLLMProcessing: (LLMAction, UUID?) -> Void
   let adjustTextPosition: (Int) -> Void
-  let undoLLM: () -> Void
-  let redoLLM: () -> Void
   let setActionBarVisible: (Bool) -> Void
   let setStatusStripHeight: (CGFloat) -> Void
 }
@@ -141,10 +138,7 @@ struct KeyboardView: View {
       }
       .onAppear { self.proxy.setStatusStripHeight(0) }
       .environment(\.keyboardHapticsEnabled, self.keyboardState.keyboardHapticsEnabled)
-    } else if let error = self.keyboardState.llmError {
-      LLMErrorPrompt(error: error, keyboardState: self.keyboardState)
-        .onAppear { self.proxy.setStatusStripHeight(0) }
-    } else {
+        } else {
       Group {
         switch self.keyboardState.keyboardKind {
         case .standard:
@@ -157,17 +151,7 @@ struct KeyboardView: View {
       }
       .padding(.top, 14.5.kbScaled)
       .overlay(alignment: .top) {
-        if self.keyboardState.showLLMActions {
-          LLMActionBar(
-            onSelectAction: { action, customId in
-              self.keyboardState.showLLMActions = false
-              self.proxy.requestLLMProcessing(action, customId)
-            },
-            keyboardState: self.keyboardState,
-          )
-          .padding(.top, 8.kbScaled)
-          .transition(.identity)
-        } else if self.keyboardState.showClipboardHistory {
+        if self.keyboardState.showClipboardHistory {
           ClipboardBar(
             keyboardState: self.keyboardState,
             onSelect: { text in
@@ -179,20 +163,13 @@ struct KeyboardView: View {
           .transition(.identity)
         }
       }
-      .onChange(of: self.keyboardState.showLLMActions) { _, visible in
-        self.proxy.setActionBarVisible(visible)
-      }
       .onChange(of: self.keyboardState.showClipboardHistory) { _, visible in
         self.proxy.setActionBarVisible(visible)
       }
       .onChange(of: self.keyboardState.isRecording) { _, isRecording in
         if isRecording {
-          self.keyboardState.showLLMActions = false
           self.keyboardState.showClipboardHistory = false
         }
-      }
-      .onChange(of: self.keyboardState.isLLMProcessing) { _, isProcessing in
-        if isProcessing { self.keyboardState.showLLMActions = false }
       }
       .onAppear {
         self.keyboardState.openURLAction = { [openURL] url in

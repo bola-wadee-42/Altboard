@@ -188,13 +188,6 @@ final class SpeechRecognitionService: ObservableObject {
     _ = await self.loadModel(variant: variant, from: folderURL)
   }
 
-  func unloadForLLMProcessing() async {
-    if self.isRecording {
-      await self.stopRecording()
-    }
-    await self.unloadAllEngines()
-  }
-
   func deactivateCompletely() async {
     await self.unloadAllEngines()
     self.session.endSession()

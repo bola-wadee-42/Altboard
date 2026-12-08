@@ -30,7 +30,6 @@ struct ModelsView: View, Equatable {
         case .speechRecognition:
           self.sttContent
         case .textProcessing:
-          LLMModelsSection()
         }
       }
       .padding()

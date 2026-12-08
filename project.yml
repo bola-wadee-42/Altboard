@@ -45,9 +45,6 @@ packages:
   ZIPFoundation:
     url: https://github.com/weichsel/ZIPFoundation.git
     exactVersion: "0.9.20"
-localPackages:
-  - Packages/LlamaCpp
-
 targets:
   Sayboard:
     type: application
@@ -68,8 +65,6 @@ targets:
       - package: DSWaveformImage
         product: DSWaveformImageViews
       - package: ZIPFoundation
-      - package: LlamaCpp
-        product: llama
     postCompileScripts:
       - script: |
           export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"

@@ -26,7 +26,7 @@ extension KeyboardViewController {
       repeats: false,
     ) { [weak self] _ in
       DispatchQueue.main.async {
-        guard let self, self.keyboardState.isProcessing || self.keyboardState.isLLMProcessing else { return }
+        guard let self, self.keyboardState.isProcessing else { return }
 
         let elapsed = self.processingStartTime.map {
           Date().timeIntervalSince($0)
@@ -34,22 +34,17 @@ extension KeyboardViewController {
 
         if self.receivedPingDuringProcessing {
           if elapsed < Self.processingHardTimeout {
-            if self.keyboardState.isLLMProcessing {
-              self.checkForPendingLLMResult()
-            }
-            if !self.keyboardState.isProcessing, !self.keyboardState.isLLMProcessing {
+            if !self.keyboardState.isProcessing {
               self.cancelProcessingTimeout()
               return
             }
             self.startProcessingTimeout()
           } else {
             self.insertTranscribedText()
-            self.checkForPendingLLMResult()
             self.resetProcessingState()
           }
         } else {
           self.insertTranscribedText()
-          self.checkForPendingLLMResult()
           self.resetProcessingState()
         }
       }
@@ -62,14 +57,12 @@ extension KeyboardViewController {
     self.keyboardState.isProcessing = false
     self.keyboardState.isRecording = false
     self.keyboardState.isSessionActive = false
-    self.keyboardState.isLLMProcessing = false
     if !self.isPerformingHistoryNavigation {
       self.keyboardState.clearLLMHistory()
     }
     let settings = SharedSettings()
     settings.isSessionActive = false
     settings.isRecording = false
-    settings.isLLMProcessing = false
     settings.synchronize()
   }
 }

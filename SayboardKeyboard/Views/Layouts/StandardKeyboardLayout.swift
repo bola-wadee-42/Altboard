@@ -62,75 +62,17 @@ extension StandardKeyboardLayout {
         }
       }
       Spacer()
-      VStack(alignment: .trailing, spacing: 8.5.kbScaled) {
-        if self.keyboardState.hasLLMHistory {
-          self.undoRedoRow
-            .transition(.opacity.combined(with: .move(edge: .bottom)))
-        }
-        HStack(spacing: KeyboardChromeMetrics.buttonSpacing) {
-          if self.keyboardState.showsAIButton {
-            self.aiButton.transition(.opacity.combined(with: .scale))
-          }
-          KeyButton(
-            content: .systemImage("delete.left"),
-            fixedWidth: self.chrome.sideButtonWidth,
-            fillOnPress: true,
-          ) {
-            self.proxy.deleteBackward()
-          }
-        }
+      KeyButton(
+        content: .systemImage("delete.left"),
+        fixedWidth: self.chrome.sideButtonWidth,
+        fillOnPress: true,
+      ) {
+        self.proxy.deleteBackward()
       }
     }
     .animation(.easeInOut(duration: 0.35), value: self.keyboardState.selectedVariantSupportsTranslation)
-    .animation(.easeInOut(duration: 0.35), value: self.keyboardState.showsAIButton)
-    .animation(.easeInOut(duration: 0.25), value: self.keyboardState.hasLLMHistory)
   }
 
-  private var undoRedoRow: some View {
-    HStack(spacing: KeyboardChromeMetrics.buttonSpacing) {
-      KeyButton(
-        content: .systemImage("arrow.uturn.backward"),
-        fixedWidth: self.chrome.sideButtonWidth,
-        firesHaptic: false,
-      ) {
-        self.proxy.undoLLM()
-      }
-      .disabled(!self.keyboardState.canUndoLLM)
-      .opacity(self.keyboardState.canUndoLLM ? 1 : 0.35)
-
-      KeyButton(
-        content: .systemImage("arrow.uturn.forward"),
-        fixedWidth: self.chrome.sideButtonWidth,
-        firesHaptic: false,
-      ) {
-        self.proxy.redoLLM()
-      }
-      .disabled(!self.keyboardState.canRedoLLM)
-      .opacity(self.keyboardState.canRedoLLM ? 1 : 0.35)
-    }
-  }
 
   @ViewBuilder
-  private var aiButton: some View {
-    if self.keyboardState.isLLMProcessing {
-      MetaballSpinner(color: .primary, size: 18.kbScaled)
-        .frame(width: self.chrome.sideButtonWidth, height: 45.kbScaled)
-        .background {
-          RoundedRectangle(cornerRadius: 8.5.kbScaled, style: .continuous)
-            .fill(Color(.keyBackground))
-        }
-    } else {
-      let isRecording = self.keyboardState.isRecording
-      AIButton(
-        fixedWidth: self.chrome.sideButtonWidth,
-        onTap: { KeyboardActions.tapLLM(state: self.keyboardState, proxy: self.proxy) },
-        onLongPress: { KeyboardActions.longPressLLM(state: self.keyboardState, proxy: self.proxy) },
-        longPressEnabled: self.keyboardState.longPressLLMAction.isSet,
-        isActive: self.keyboardState.showLLMActions,
-      )
-      .opacity(isRecording ? 0.5 : 1)
-      .allowsHitTesting(!isRecording)
-      .animation(.easeOut(duration: 0.2), value: isRecording)
-    }
-  }
 }

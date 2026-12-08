@@ -133,36 +133,3 @@ struct KeyboardBottomRow: View {
   }
 }
 
-@MainActor
-enum KeyboardActions {
-
-  static func tapLLM(state: KeyboardState, proxy: KeyboardProxy) {
-    guard !state.isDictationLocked else {
-      self.openUnlock(proxy: proxy)
-      return
-    }
-    withAnimation { state.showLLMActions.toggle() }
-  }
-
-  static func longPressLLM(state: KeyboardState, proxy: KeyboardProxy) {
-    guard !state.isDictationLocked else {
-      self.openUnlock(proxy: proxy)
-      return
-    }
-    let resolved = state.longPressLLMAction.resolve(
-      defaultAction: .rewrite,
-      customPrompts: state.llmCustomPrompts,
-      disabledActions: state.disabledLLMActions,
-    )
-    if let resolved {
-      proxy.requestLLMProcessing(resolved.action, resolved.customPromptId)
-    } else {
-      state.showLLMActions = true
-    }
-  }
-
-  private static func openUnlock(proxy: KeyboardProxy) {
-    guard let url = DeepLink.unlockURL else { return }
-    proxy.openURL(url)
-  }
-}
