@@ -4,12 +4,14 @@ enum STTEngine: String, Codable, Sendable {
   case whisperKit
   case parakeet
   case moonshine
+  case appleSpeech
 
   var sectionTitle: String {
     switch self {
     case .whisperKit: "Whisper"
     case .parakeet: "Parakeet"
     case .moonshine: "Moonshine"
+    case .appleSpeech: "Apple"
     }
   }
 }
@@ -26,6 +28,7 @@ enum ModelVariant: String, CaseIterable, Identifiable, Codable, Sendable {
   case moonshineTinyStreaming = "moonshine-tiny-streaming-en"
   case moonshineSmallStreaming = "moonshine-small-streaming-en"
   case moonshineMediumStreaming = "moonshine-medium-streaming-en"
+  case appleArabic = "apple-speech-ar"
 
   var id: String {
     rawValue
@@ -39,6 +42,8 @@ enum ModelVariant: String, CaseIterable, Identifiable, Codable, Sendable {
       .parakeet
     case .moonshineTiny, .moonshineBase, .moonshineTinyStreaming, .moonshineSmallStreaming, .moonshineMediumStreaming:
       .moonshine
+    case .appleArabic:
+      .appleSpeech
     }
   }
 
@@ -55,6 +60,7 @@ enum ModelVariant: String, CaseIterable, Identifiable, Codable, Sendable {
     case .moonshineTinyStreaming: "Moonshine Tiny Streaming"
     case .moonshineSmallStreaming: "Moonshine Small Streaming"
     case .moonshineMediumStreaming: "Moonshine Medium Streaming"
+    case .appleArabic: "Apple Arabic"
     }
   }
 
@@ -93,6 +99,12 @@ enum ModelVariant: String, CaseIterable, Identifiable, Codable, Sendable {
     case .moonshineSmallStreaming: "Compact streaming model. Good English accuracy at a small size."
 
     case .moonshineMediumStreaming: "Best streaming accuracy, close to Parakeet. English only."
+
+    case .appleArabic:
+      """
+      Arabic dictation with iOS's own on-device recogniser. Nothing to download, \
+      works offline, and it is the lightest way to dictate Arabic on a small phone.
+      """
     }
   }
 
@@ -109,6 +121,7 @@ enum ModelVariant: String, CaseIterable, Identifiable, Codable, Sendable {
     case .moonshineTinyStreaming: 33
     case .moonshineSmallStreaming: 105
     case .moonshineMediumStreaming: 202
+    case .appleArabic: 0
     }
   }
 
@@ -125,6 +138,7 @@ enum ModelVariant: String, CaseIterable, Identifiable, Codable, Sendable {
     case .moonshineTinyStreaming: 70
     case .moonshineSmallStreaming: 200
     case .moonshineMediumStreaming: 380
+    case .appleArabic: 120
     }
   }
 
@@ -141,6 +155,7 @@ enum ModelVariant: String, CaseIterable, Identifiable, Codable, Sendable {
     case .moonshineTinyStreaming: 0.40
     case .moonshineSmallStreaming: 0.65
     case .moonshineMediumStreaming: 0.80
+    case .appleArabic: 0.62
     }
   }
 
@@ -157,6 +172,7 @@ enum ModelVariant: String, CaseIterable, Identifiable, Codable, Sendable {
     case .moonshineTinyStreaming: 0.96
     case .moonshineSmallStreaming: 0.88
     case .moonshineMediumStreaming: 0.78
+    case .appleArabic: 0.95
     }
   }
 
@@ -165,7 +181,7 @@ enum ModelVariant: String, CaseIterable, Identifiable, Codable, Sendable {
   }
 
   var isRecommended: Bool {
-    self == .parakeetV3
+    self == .appleArabic
   }
 
   var minimumDeviceMemoryMB: Int? {
@@ -192,6 +208,8 @@ enum ModelVariant: String, CaseIterable, Identifiable, Codable, Sendable {
       SpeechLanguages.parakeetV3
     case .moonshineTiny, .moonshineBase, .moonshineTinyStreaming, .moonshineSmallStreaming, .moonshineMediumStreaming:
       SpeechLanguages.englishOnly
+    case .appleArabic:
+      SpeechLanguages.arabicOnly
     }
   }
 
@@ -205,6 +223,8 @@ enum ModelVariant: String, CaseIterable, Identifiable, Codable, Sendable {
       "25 languages"
     case .moonshineTiny, .moonshineBase, .moonshineTinyStreaming, .moonshineSmallStreaming, .moonshineMediumStreaming:
       "English"
+    case .appleArabic:
+      "Arabic"
     }
   }
 
@@ -219,14 +239,14 @@ enum ModelVariant: String, CaseIterable, Identifiable, Codable, Sendable {
   var supportsTranslation: Bool {
     switch self.engine {
     case .whisperKit: true
-    case .parakeet, .moonshine: false
+    case .parakeet, .moonshine, .appleSpeech: false
     }
   }
 
   var supportsLanguageSelection: Bool {
     switch self.engine {
     case .whisperKit, .parakeet: self.supportedLanguages.count > 1
-    case .moonshine: false
+    case .moonshine, .appleSpeech: false
     }
   }
 
@@ -249,7 +269,7 @@ enum ModelVariant: String, CaseIterable, Identifiable, Codable, Sendable {
     case .whisperTiny, .whisperBase, .whisperSmall, .parakeetV2, .parakeetV3:
       true
     case .whisperTurbo, .moonshineTiny, .moonshineBase, .moonshineTinyStreaming, .moonshineSmallStreaming,
-         .moonshineMediumStreaming:
+         .moonshineMediumStreaming, .appleArabic:
       false
     }
   }
@@ -281,7 +301,7 @@ enum ModelServer {
   /// Only the models that matter for Arabic and English dictation on a phone like his: Whisper Base
   /// for Arabic and English, Whisper Tiny as the light multilingual fallback, Moonshine Tiny for
   /// English. The rest stay in the code so old downloads still resolve, but they are not offered.
-  static let offered: [ModelVariant] = [.whisperBase, .whisperTiny, .moonshineTiny]
+  static let offered: [ModelVariant] = [.appleArabic, .whisperBase, .whisperTiny, .moonshineTiny]
 
   static let baseURL = "https://models.sayboard.app"
   static let manifestPath = "/manifest.json"

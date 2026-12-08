@@ -19,6 +19,9 @@ enum ModelStorageManager {
       return self.containsMLModel(at: dir)
     case .moonshine:
       return self.containsONNXModel(at: dir)
+    case .appleSpeech:
+      // Nothing on disk: iOS owns the model.
+      return true
     }
   }
 

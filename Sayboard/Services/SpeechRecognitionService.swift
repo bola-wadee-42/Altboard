@@ -28,6 +28,7 @@ final class SpeechRecognitionService: ObservableObject {
   let whisperService = WhisperKitTranscriptionService()
   let parakeetService = ParakeetTranscriptionService()
   let moonshineService = MoonshineTranscriptionService()
+  let appleService = AppleSpeechTranscriptionService()
   weak var downloadService: ModelDownloadService?
 
   let settings = SharedSettings()
@@ -44,6 +45,7 @@ final class SpeechRecognitionService: ObservableObject {
     case .whisperKit: self.whisperService.loadState
     case .parakeet: self.parakeetService.loadState
     case .moonshine: self.moonshineService.loadState
+    case .appleSpeech: self.appleService.loadState
     }
   }
 
@@ -172,6 +174,11 @@ final class SpeechRecognitionService: ObservableObject {
 
   func loadModelIfAvailable(downloadService: ModelDownloadService) async {
     let selected = self.settings.selectedVariant
+    if selected.engine == .appleSpeech {
+      await self.appleService.loadModel(variant: selected)
+      self.settings.modelLoaded = self.appleService.loadState == .loaded
+      return
+    }
     guard let url = downloadService.activeModelFolderURL else { return }
     _ = await self.loadModel(variant: selected, from: url)
     self.settings.modelLoaded = self.activeLoadState == .loaded
@@ -254,6 +261,8 @@ final class SpeechRecognitionService: ObservableObject {
       await self.parakeetService.waitForLoad()
     case .moonshine:
       await self.moonshineService.waitForLoad()
+    case .appleSpeech:
+      await self.appleService.loadModel(variant: self.settings.selectedVariant)
     }
   }
 
@@ -403,6 +412,10 @@ extension SpeechRecognitionService: ModelLoading {
       guard let arch = variant.moonshineModelArch else { return false }
       await self.moonshineService.loadModel(from: url.path, archName: arch)
       return self.moonshineService.loadState == .loaded
+
+    case .appleSpeech:
+      await self.appleService.loadModel(variant: variant)
+      return self.appleService.loadState == .loaded
     }
   }
 }

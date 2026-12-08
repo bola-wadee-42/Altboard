@@ -1,6 +1,8 @@
 import Foundation
 
 enum SpeechLanguages {
+  static let arabicOnly: Set = ["ar"]
+
   static let whisper: Set = [
     "af",
     "am",

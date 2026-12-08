@@ -51,6 +51,8 @@ extension SpeechRecognitionService {
         await self.parakeetService.transcribe(audioSamples: samples)
       case .moonshine:
         await self.moonshineService.transcribe(audioSamples: samples)
+      case .appleSpeech:
+        await self.appleService.transcribe(audioSamples: samples)
       }
 
     switch result {
