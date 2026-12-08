@@ -6,13 +6,14 @@ struct CleanupSettingsView: View {
     Form {
       Section {
         Toggle("Spoken Punctuation", isOn: self.$spokenCommands)
+        Toggle("End with Punctuation", isOn: self.$endPunctuation)
         Toggle("Remove Fillers", isOn: self.$removeFillers)
         Toggle("Collapse Repeated Words", isOn: self.$collapseRepeats)
       } header: {
         Text("Cleanup")
       } footer: {
         Text(
-          "Say the punctuation and it is typed: \"تمام نقطة\" becomes \"تمام.\" and \"سطر جديد\" starts a new line. \"امسح\" or \"scratch that\" drops what you just said. Words like نقطة and period are only treated as punctuation at the end of a phrase, so ordinary sentences keep their meaning."
+          "Say the punctuation and it is typed: \"تمام نقطة\" becomes \"تمام.\" and \"سطر جديد\" starts a new line. \"امسح\" or \"scratch that\" drops what you just said. Words like نقطة and period are only treated as punctuation at the end of a phrase, so ordinary sentences keep their meaning. End with Punctuation adds one closing mark — ؟ for a question, . otherwise — only when a dictation trails off without one; your words are never changed."
         )
       }
 
@@ -79,6 +80,8 @@ struct CleanupSettingsView: View {
 
   @AppStorage(SharedKey.spokenCommandsEnabled, store: UserDefaults(suiteName: AppGroup.identifier))
   private var spokenCommands = true
+  @AppStorage(SharedKey.endPunctuationEnabled, store: UserDefaults(suiteName: AppGroup.identifier))
+  private var endPunctuation = true
   @AppStorage(SharedKey.fillerRemovalEnabled, store: UserDefaults(suiteName: AppGroup.identifier))
   private var removeFillers = true
   @AppStorage(SharedKey.repeatCollapseEnabled, store: UserDefaults(suiteName: AppGroup.identifier))

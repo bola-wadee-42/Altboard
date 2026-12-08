@@ -449,6 +449,7 @@ struct SharedSettings {
       collapseRepeats: self.boolDefaultingTrue(SharedKey.repeatCollapseEnabled),
       tidyArabic: self.boolDefaultingTrue(SharedKey.arabicTidyEnabled),
       westernDigits: self.defaults.bool(forKey: SharedKey.westernDigitsEnabled),
+      endPunctuation: self.boolDefaultingTrue(SharedKey.endPunctuationEnabled),
     )
   }
 

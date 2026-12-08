@@ -13,6 +13,7 @@ enum DictationCleanup {
     var collapseRepeats = true
     var tidyArabic = true
     var westernDigits = false
+    var endPunctuation = true
   }
 
   static func apply(_ text: String, options: Options) -> String {
@@ -28,7 +29,41 @@ enum DictationCleanup {
       result = Self.tidy(result, westernDigits: options.westernDigits)
     }
     result = Self.normalizeWhitespace(result)
-    return result.trimmingCharacters(in: .whitespacesAndNewlines)
+    let trimmed = result.trimmingCharacters(in: .whitespacesAndNewlines)
+    if options.endPunctuation { return Self.appendEndPunctuation(trimmed) }
+    return trimmed
+  }
+
+  // MARK: - End-of-utterance punctuation
+
+  private static let questionStarters: Set<String> = [
+    // Egyptian and standard Arabic question openers.
+    "هل", "إيه", "ايه", "ليه", "إزاي", "ازاي", "فين", "مين", "إمتى", "امتى", "بكام", "كام",
+    // English question openers.
+    "what", "why", "how", "when", "where", "who", "which", "is", "are", "was", "were",
+    "do", "does", "did", "can", "could", "should", "would", "have", "has",
+  ]
+
+  /// One light touch at the very end of a dictation: if the last sentence trails off with no
+  /// closing mark, give it one — "؟" when the sentence plainly opens with a question word,
+  /// "." otherwise. Words are never changed, and text that already ends with punctuation, a
+  /// closing bracket or an emoji is left exactly as it is (the Apple engine already adds its
+  /// own punctuation, so for it this step is a no-op). Fragments shorter than two words are
+  /// left alone — a dictated name is not a sentence.
+  private static func appendEndPunctuation(_ text: String) -> String {
+    guard let last = text.last, last.isLetter || last.isNumber else { return text }
+
+    // Judge only the final sentence: everything after the last newline.
+    let sentence = text.split(separator: "\n", omittingEmptySubsequences: true).last.map(String.init) ?? text
+    let words = sentence.split(whereSeparator: { $0 == " " || $0 == "\t" })
+    guard words.count >= 2 else { return text }
+
+    let firstWord = String(words[0]).trimmingCharacters(in: CharacterSet.punctuationCharacters)
+    let isQuestion = Self.questionStarters.contains(firstWord)
+      || Self.questionStarters.contains(firstWord.lowercased())
+    let containsArabic = sentence.unicodeScalars.contains { (0x0600 ... 0x06FF).contains($0.value) }
+    let mark = isQuestion ? (containsArabic ? "\u{061F}" : "?") : "."
+    return text + mark
   }
 
   // MARK: - Spoken punctuation

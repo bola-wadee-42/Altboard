@@ -128,6 +128,7 @@ enum SharedKey {
   static let entitlementEnvironment = "entitlementEnvironment"
   static let freeWordsUsed = "freeWordsUsed"
   static let spokenCommandsEnabled = "spokenCommandsEnabled"
+  static let endPunctuationEnabled = "endPunctuationEnabled"
   static let fillerRemovalEnabled = "fillerRemovalEnabled"
   static let repeatCollapseEnabled = "repeatCollapseEnabled"
   static let arabicTidyEnabled = "arabicTidyEnabled"
