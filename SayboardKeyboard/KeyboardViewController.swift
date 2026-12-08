@@ -273,8 +273,9 @@ final class KeyboardViewController: UIInputViewController {
     let heartbeatAge = CFAbsoluteTimeGetCurrent() - settings.mainAppHeartbeat
     DictationTrace.add("kb: mic tapped, heartbeatAge=\(Int(heartbeatAge))s variant=\(settings.selectedVariant.rawValue)")
     if heartbeatAge > Self.heartbeatStaleThreshold {
-      self.openDictateDeepLinkFallback(reason: "heartbeat stale (\(heartbeatAge)s)")
-      return
+      // Ask the app first even when its heartbeat looks old: a resident or merely suspended app
+      // still answers the Darwin notification, and only a dead one needs the app brought forward.
+      DictationTrace.add("kb: heartbeat old (\(Int(heartbeatAge))s), asking the app before reopening")
     }
 
     settings.dictationSessionToken = UUID().uuidString
