@@ -32,7 +32,8 @@ struct DictationOutcomeLabel: View {
 
   private var message: Text {
     switch self.outcome {
-    case .noSpeech: Text("No speech recognized. Try speaking again")
+    case .noSpeech:
+      return Text("No speech recognized. Try speaking again")
     case .engineFailed:
       let error = (SharedSettings().lastDictationError ?? "").lowercased()
       if error.contains("not enough free memory") {
