@@ -40,6 +40,7 @@ extension SpeechRecognitionService {
       return
     }
 
+    DictationTrace.add("app: transcribe engine=\(String(describing: engine)) load=\(loadState) samples=\(samples.count)")
     self.reportSignalStats(samples: samples, engine: String(describing: engine), loadState: loadState)
 
     let result: TranscriptionResult =
@@ -57,9 +58,11 @@ extension SpeechRecognitionService {
       self.settings.lastDictationOutcome = nil
       self.settings.lastDictationError = nil
     case .noSpeech:
+      DictationTrace.add("app: result no speech")
       self.settings.lastDictationOutcome = .noSpeech
       self.settings.lastDictationError = "no speech detected by \(String(describing: engine))"
     case .failed(let message):
+      DictationTrace.add("app: result failed: \(message)")
       self.settings.lastDictationOutcome = .engineFailed
       self.settings.lastDictationError =
         "engine=\(String(describing: engine)) variant=\(self.settings.selectedVariant.rawValue) "
@@ -82,6 +85,7 @@ extension SpeechRecognitionService {
       }
 
       DiagnosticLog.write("transcribe: SUCCESS \(bridgeText.count) chars -> bridge")
+      DictationTrace.add("app: text ready, \(bridgeText.count) chars")
     } else {
       self.currentWordBoundaries = nil
       let reason = if case .failed(let message) = result { message } else { "no speech detected" }

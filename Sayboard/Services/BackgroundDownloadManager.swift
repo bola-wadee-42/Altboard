@@ -175,7 +175,8 @@ final class BackgroundDownloadManager: NSObject, URLSessionDownloadDelegate, @un
 
     if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled {
       self.lock.lock()
-      if let (key, _) = self.findMetadata(sessionIdentifier: sessionID, taskIdentifier: taskId) {
+      DictationTrace.add("dl: cancelled task \(taskId)")
+    if let (key, _) = self.findMetadata(sessionIdentifier: sessionID, taskIdentifier: taskId) {
         self.activeMetadata.removeValue(forKey: key)
         self.activeTasks.removeValue(forKey: key)
         self.persistMetadata()

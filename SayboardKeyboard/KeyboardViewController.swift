@@ -271,6 +271,7 @@ final class KeyboardViewController: UIInputViewController {
     settings.synchronize()
 
     let heartbeatAge = CFAbsoluteTimeGetCurrent() - settings.mainAppHeartbeat
+    DictationTrace.add("kb: mic tapped, heartbeatAge=\(Int(heartbeatAge))s variant=\(settings.selectedVariant.rawValue)")
     if heartbeatAge > Self.heartbeatStaleThreshold {
       self.openDictateDeepLinkFallback(reason: "heartbeat stale (\(heartbeatAge)s)")
       return
@@ -296,7 +297,8 @@ final class KeyboardViewController: UIInputViewController {
     }
   }
 
-  private func openDictateDeepLinkFallback(reason _: String) {
+  private func openDictateDeepLinkFallback(reason: String) {
+    DictationTrace.add("kb: reopening app, \(reason)")
     let settings = SharedSettings()
     settings.isSessionActive = false
     settings.keyboardRequestedDictationAt = CFAbsoluteTimeGetCurrent()

@@ -177,12 +177,16 @@ final class SpeechRecognitionService: ObservableObject {
 
   func startRecordingAfterModelLoad() async {
     let _ = String(describing: self.activeLoadState)
+    DictationTrace.add("app: start requested, load=\(String(describing: self.activeLoadState)) variant=\(self.settings.selectedVariant.rawValue)")
     guard !self.isStopping else {
+      DictationTrace.add("app: ignored start, already stopping")
       return
     }
     if self.activeLoadState == .loaded {
+      DictationTrace.add("app: recording starts, model loaded")
       self.startRecording()
     } else {
+      DictationTrace.add("app: capturing while model loads")
       self.startCapture()
       if let downloadService {
         self.settings.isModelLoading = true

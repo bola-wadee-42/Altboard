@@ -34,6 +34,8 @@ enum KeyboardDiagnostics {
     lines.append("freeMemory=\(os_proc_available_memory() / 1_000_000)MB footprint=\(ProcessFootprint.residentMB())MB")
     lines.append("modelFiles=\(Self.modelFiles(for: settings.selectedVariant))")
     lines.append("lastError=\(settings.lastDictationError ?? "none")")
+    lines.append("trace:")
+    lines.append(DictationTrace.text())
     return lines.joined(separator: "\n")
   }
 

@@ -55,17 +55,20 @@ extension BackgroundDownloadManager {
       return
     }
 
+    DictationTrace.add("dl: file finished for \(metadata.variantRawValue), verifying")
     if let verifyError = self.verifySHA256(of: tempURL, expected: metadata.expectedSHA256) {
       try? fm.removeItem(at: tempURL)
       self.completeWithFailure(key: key, metadata: metadata, error: verifyError)
       return
     }
 
+    DictationTrace.add("dl: hash ok for \(metadata.variantRawValue), extracting")
     if let extractError = self.extractToDestination(zipURL: tempURL, destinationDir: metadata.destinationDirectory) {
       self.completeWithFailure(key: key, metadata: metadata, error: extractError)
       return
     }
 
+    DictationTrace.add("dl: extracted \(metadata.variantRawValue)")
     self.completeWithSuccess(key: key, metadata: metadata)
   }
 
