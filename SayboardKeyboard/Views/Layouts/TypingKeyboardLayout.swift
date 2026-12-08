@@ -82,24 +82,17 @@ struct TypingKeyboardLayout: View {
         self.proxy.deleteBackward()
       }
     }
-    .frame(height: Self.rowHeight)
   }
 
+  /// The real mic: it knows when there is no live session yet and opens the app for it, instead of
+  /// posting a request the app has nothing to answer.
   private var micKey: some View {
-    KeyButton(
-      content: .systemImage(self.keyboardState.isRecording ? "stop.circle.fill" : "mic.fill"),
-      fixedWidth: 52.kbScaled,
-      shape: .pill,
-      fillOnPress: true,
-    ) {
-      if self.keyboardState.isRecording {
-        self.proxy.stopDictation()
-      } else {
-        self.proxy.startDictation()
-      }
-    }
-    .tint(self.keyboardState.isRecording ? .red : .primary)
-    .disabled(!self.keyboardState.hasUsableModel)
+    MicButtonWithPulse(
+      sizing: .extended(width: 52.kbScaled),
+      proxy: self.proxy,
+      reservesPulseSpace: false,
+      keyboardState: self.keyboardState,
+    )
   }
 
   private func numberRow(width: CGFloat) -> some View {
