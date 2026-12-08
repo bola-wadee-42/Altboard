@@ -87,9 +87,9 @@ struct ModelsView: View, Equatable {
   private var filteredAndSortedVariants: [ModelVariant] {
     let variants =
       if let language = self.selectedLanguageFilter {
-        ModelVariant.allCases.filter { $0.supportedLanguages.contains(language) }
+        ModelVariant.offered.filter { $0.supportedLanguages.contains(language) }
       } else {
-        Array(ModelVariant.allCases)
+        ModelVariant.offered
       }
     return variants.sorted { self.sortKey(for: $0).precedes(self.sortKey(for: $1)) }
   }

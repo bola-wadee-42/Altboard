@@ -29,7 +29,7 @@ enum SpeechModelRecommendation {
     isSupported: (ModelVariant) -> Bool = { $0.isSupportedOnCurrentDevice },
   ) -> [ModelVariant] {
     let wanted = self.wanted(languages)
-    let candidates = ModelVariant.allCases.filter { variant in
+    let candidates = ModelVariant.offered.filter { variant in
       variant != recommended && isSupported(variant) && wanted.isSubset(of: variant.supportedLanguages)
     }
     return Array(candidates.sorted { $0.catalogRank > $1.catalogRank }.prefix(self.alternativesLimit))
@@ -41,7 +41,7 @@ enum SpeechModelRecommendation {
   }
 
   private static let whisperAliases = ["nb": "no", "jv": "jw", "fil": "tl"]
-  private static let whisperFallbacks: [ModelVariant] = [.whisperSmall, .whisperBase, .whisperTiny]
+  private static let whisperFallbacks: [ModelVariant] = [.whisperBase, .whisperTiny]
   private static let alternativesLimit = 3
 
   private static func wanted(_ languages: [String]) -> Set<String> {

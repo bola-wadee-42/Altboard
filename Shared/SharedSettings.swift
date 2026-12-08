@@ -21,9 +21,9 @@ struct SharedSettings {
         let raw = defaults.string(forKey: SharedKey.selectedVariant),
         let variant = ModelVariant(rawValue: raw)
       else {
-        return .whisperSmall
+        return .whisperBase
       }
-      return variant
+      return ModelVariant.offered.contains(variant) ? variant : .whisperBase
     }
     nonmutating set { defaults.set(newValue.rawValue, forKey: SharedKey.selectedVariant) }
   }
