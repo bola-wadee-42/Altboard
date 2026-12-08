@@ -5,6 +5,8 @@ struct SpaceBarKey: View {
   let useCustomSpaceBar: Bool
   let onSpace: () -> Void
   let onCursorMove: (Int) -> Void
+  var languageLabel: String?
+  var onSwitchLanguage: (() -> Void)?
 
   var body: some View {
     self.label
@@ -44,7 +46,11 @@ struct SpaceBarKey: View {
 
   @ViewBuilder
   private var label: some View {
-    if self.useCustomSpaceBar {
+    if let languageLabel {
+      Text(verbatim: languageLabel)
+        .font(.system(size: 15.kbScaled, weight: .medium))
+        .foregroundStyle(.primary)
+    } else if self.useCustomSpaceBar {
       SayboardWordmark()
         .fill(.primary)
         .opacity(self.isTrackpadActive ? 0.05 : 0.2)
@@ -56,6 +62,11 @@ struct SpaceBarKey: View {
         .padding(.bottom, 10.kbScaled)
     }
   }
+
+  private static let switchDistance: CGFloat = 55
+  private static let switchMaxDuration: TimeInterval = 0.28
+
+  @State private var didSwitchLanguage = false
 
   private func handleDragChanged(_ value: DragGesture.Value) {
     if self.pressStartTime == nil {
@@ -78,6 +89,12 @@ struct SpaceBarKey: View {
         self.lastReportedCharOffset = charOffset
       }
     } else if
+      self.onSwitchLanguage != nil,
+      elapsed <= Self.switchMaxDuration,
+      abs(value.translation.width) > Self.switchDistance
+    {
+      self.didSwitchLanguage = true
+    } else if
       elapsed >= Self.activationDelay,
       abs(value.translation.width) > Self.minimumHorizontalMovement
     {
@@ -88,7 +105,10 @@ struct SpaceBarKey: View {
   }
 
   private func handleDragEnded() {
-    if !self.isTrackpadActive {
+    if self.didSwitchLanguage {
+      self.didSwitchLanguage = false
+      self.onSwitchLanguage?()
+    } else if !self.isTrackpadActive {
       self.onSpace()
       self.spaceTapCount &+= 1
     }

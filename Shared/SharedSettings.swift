@@ -403,6 +403,28 @@ struct SharedSettings {
     nonmutating set { self.defaults.set(newValue, forKey: SharedKey.lastDictationError) }
   }
 
+  /// On by default: the typing keyboard is the keyboard. Only an explicit opt-out turns it off.
+  var typingModeEnabled: Bool {
+    get {
+      guard let value = self.defaults.object(forKey: SharedKey.typingModeEnabled) as? Bool else { return true }
+      return value
+    }
+    nonmutating set { self.defaults.set(newValue, forKey: SharedKey.typingModeEnabled) }
+  }
+
+  var typingLanguage: TypingLanguage {
+    get {
+      guard
+        let raw = defaults.string(forKey: SharedKey.typingLanguage),
+        let language = TypingLanguage(rawValue: raw)
+      else {
+        return .arabic
+      }
+      return language
+    }
+    nonmutating set { defaults.set(newValue.rawValue, forKey: SharedKey.typingLanguage) }
+  }
+
   var dictationTrace: [String] {
     get { self.defaults.stringArray(forKey: SharedKey.dictationTrace) ?? [] }
     nonmutating set { self.defaults.set(newValue, forKey: SharedKey.dictationTrace) }

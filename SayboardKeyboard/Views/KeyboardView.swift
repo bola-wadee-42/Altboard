@@ -151,6 +151,8 @@ struct KeyboardView: View {
           StandardKeyboardLayout(proxy: self.proxy, keyboardState: self.keyboardState)
         case .extended:
           ExtendedKeyboardLayout(proxy: self.proxy, keyboardState: self.keyboardState)
+        case .typing:
+          TypingKeyboardLayout(proxy: self.proxy, keyboardState: self.keyboardState)
         }
       }
       .padding(.top, 14.5.kbScaled)

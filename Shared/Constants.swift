@@ -135,6 +135,8 @@ enum SharedKey {
   static let whisperPromptBiasingEnabled = "whisperPromptBiasingEnabled"
   static let lastDictationError = "lastDictationError"
   static let dictationTrace = "dictationTrace"
+  static let typingLanguage = "typingLanguage"
+  static let typingModeEnabled = "typingModeEnabled"
 }
 
 enum HistoryRetentionPolicy: String, CaseIterable, Sendable {

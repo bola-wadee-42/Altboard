@@ -40,6 +40,10 @@ final class KeyboardState: ObservableObject {
   @Published var showGlobeKey = true
   @Published var keyboardHapticsEnabled = true
   @Published var keyboardKind = KeyboardKind.standard
+  @Published var typingLanguage = TypingLanguage.arabic
+  @Published var isShifted = false
+  @Published var typingPunctuation = false
+  @Published var showEmojiPanel = false
   @Published var isDictationLocked = false
   @Published var showsMicHint = false
 
@@ -69,7 +73,8 @@ final class KeyboardState: ObservableObject {
 
   func bootstrapLayoutSettings() {
     self.settings.synchronize()
-    self.keyboardKind = self.settings.keyboardKind
+    self.keyboardKind = self.settings.typingModeEnabled ? .typing : self.settings.keyboardKind
+    self.typingLanguage = self.settings.typingLanguage
     self.keyboardHapticsEnabled = self.settings.keyboardHapticsEnabled
   }
 
@@ -90,7 +95,8 @@ final class KeyboardState: ObservableObject {
     self.parakeetV3NeedsRedownload = self.settings.parakeetV3NeedsRedownload
     self.isMicrophoneAuthorized = self.settings.isMicrophoneAuthorized
     self.useCustomSpaceBar = self.settings.useCustomSpaceBar
-    self.keyboardKind = self.settings.keyboardKind
+    self.keyboardKind = self.settings.typingModeEnabled ? .typing : self.settings.keyboardKind
+    self.typingLanguage = self.settings.typingLanguage
     let selectedVariant = self.settings.selectedVariant
     self.selectedVariantSupportsTranslation = selectedVariant.supportsTranslation
     self.selectedVariantSpecializesForNeuralEngine = selectedVariant.specializesForNeuralEngine()
