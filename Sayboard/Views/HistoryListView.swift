@@ -5,7 +5,7 @@ struct HistoryListView: View {
   var body: some View {
     self.recordsList
       .overlay {
-        if self.records.isEmpty, !self.showsSetupCard, !self.showsAIOffer { self.emptyState }
+        if self.records.isEmpty, !self.showsSetupCard { self.emptyState }
       }
       .searchable(text: self.$query, prompt: Text("Search transcriptions"))
       .navigationTitle("History")
@@ -14,7 +14,6 @@ struct HistoryListView: View {
       .onChange(of: self.speechService.historySaveGeneration) {
         self.loadRecords()
       }
-      .onChange(of: self.hasTextModel, initial: true) { if self.hasTextModel { self.isAIOfferClosed = true } }
   }
 
   @EnvironmentObject private var playerService: AudioPlayerService
@@ -23,9 +22,6 @@ struct HistoryListView: View {
   @AppStorage(SharedKey.hasCompletedOnboarding) private var hasCompletedOnboarding = false
   @AppStorage(SharedKey.hasUsableModel, store: UserDefaults(suiteName: AppGroup.identifier))
   private var hasUsableModel = false
-  @AppStorage(SharedKey.hasUsableLLMModel, store: UserDefaults(suiteName: AppGroup.identifier))
-  private var hasTextModel = false
-  @AppStorage(AIButtonOffer.closedKey) private var isAIOfferClosed = false
   @State private var records = [HistoryRecord]()
   @State private var query = ""
   @State private var loadedModificationDate: Date?
@@ -38,16 +34,6 @@ struct HistoryListView: View {
 
   private var showsSetupCard: Bool {
     self.hasCompletedOnboarding && !self.setupChecklist.isComplete
-  }
-
-  private var showsAIOffer: Bool {
-    guard !self.showsSetupCard else { return false }
-    return AIButtonOffer.isDue(
-      isClosed: self.isAIOfferClosed,
-      canRunModel: AIButtonOfferCard.variant.isSupportedOnCurrentDevice,
-      hasTextModel: self.hasTextModel,
-      isDictationLocked: SharedSettings().isDictationLocked,
-    )
   }
 
   private var emptyState: some View {
@@ -100,12 +86,6 @@ struct HistoryListView: View {
         if self.showsSetupCard {
           SetupCardView(checklist: self.setupChecklist)
             .historyCard()
-        }
-        if self.showsAIOffer {
-          AIButtonOfferCard {
-            withAnimation { self.isAIOfferClosed = true }
-          }
-          .historyCard()
         }
         self.privacyHeader
         ForEach(self.displayedRecords) { record in
