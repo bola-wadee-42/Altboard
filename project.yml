@@ -45,9 +45,6 @@ packages:
   ZIPFoundation:
     url: https://github.com/weichsel/ZIPFoundation.git
     exactVersion: "0.9.20"
-  Moonshine:
-    url: https://github.com/moonshine-ai/moonshine-swift.git
-    exactVersion: "0.0.49"
 localPackages:
   - Packages/LlamaCpp
 
@@ -71,7 +68,6 @@ targets:
       - package: DSWaveformImage
         product: DSWaveformImageViews
       - package: ZIPFoundation
-      - package: Moonshine
       - package: LlamaCpp
         product: llama
     postCompileScripts:

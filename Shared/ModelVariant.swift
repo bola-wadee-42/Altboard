@@ -35,10 +35,11 @@ enum ModelVariant: String, CaseIterable, Identifiable, Codable, Sendable {
   }
 
   /// Only the models that matter for Arabic and English dictation on a phone like his: Apple's
-  /// on-device Arabic, Whisper Base for Arabic and English, Whisper Tiny as the light multilingual
-  /// fallback, Moonshine Tiny for English. The rest stay in the code so old downloads still resolve,
-  /// but they are not offered.
-  static let offered: [ModelVariant] = [.appleArabic, .whisperBase, .whisperTiny, .moonshineTiny]
+  /// on-device Arabic, Whisper Base for Arabic and English, and Whisper Tiny as the light
+  /// multilingual fallback. The rest stay in the code so old downloads still resolve, but they
+  /// are not offered; SharedSettings.selectedVariant falls back to Whisper Base for any saved
+  /// selection that is no longer offered.
+  static let offered: [ModelVariant] = [.appleArabic, .whisperBase, .whisperTiny]
 
   var engine: STTEngine {
     switch self {

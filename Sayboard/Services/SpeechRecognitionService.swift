@@ -25,7 +25,6 @@ final class SpeechRecognitionService: ObservableObject {
 
   let session = BackgroundAudioSession()
   let whisperService = WhisperKitTranscriptionService()
-  let moonshineService = MoonshineTranscriptionService()
   let appleService = AppleSpeechTranscriptionService()
   weak var downloadService: ModelDownloadService?
 
@@ -42,7 +41,7 @@ final class SpeechRecognitionService: ObservableObject {
     switch self.settings.selectedVariant.engine {
     case .whisperKit: self.whisperService.loadState
     case .parakeet: .unloaded // Lean build: Parakeet engine removed; case kept so saved settings still decode.
-    case .moonshine: self.moonshineService.loadState
+    case .moonshine: .unloaded // Lean build: Moonshine engine removed; case kept so saved settings still decode.
     case .appleSpeech: self.appleService.loadState
     }
   }
@@ -258,7 +257,7 @@ final class SpeechRecognitionService: ObservableObject {
     case .parakeet:
       break // Lean build: engine removed, nothing to wait for.
     case .moonshine:
-      await self.moonshineService.waitForLoad()
+      break // Lean build: engine removed, nothing to wait for.
     case .appleSpeech:
       await self.appleService.loadModel(variant: self.settings.selectedVariant)
     }
@@ -266,7 +265,6 @@ final class SpeechRecognitionService: ObservableObject {
 
   private func unloadAllEngines() async {
     await self.whisperService.unloadModel()
-    self.moonshineService.unloadModel()
   }
 
   private func ensureSessionActive() -> Bool {
@@ -392,9 +390,9 @@ extension SpeechRecognitionService: ModelLoading {
       return false
 
     case .moonshine:
-      guard let arch = variant.moonshineModelArch else { return false }
-      await self.moonshineService.loadModel(from: url.path, archName: arch)
-      return self.moonshineService.loadState == .loaded
+      // Lean build: Moonshine was removed (English-only). Saved selections of it are already
+      // redirected to Whisper Base by SharedSettings.
+      return false
 
     case .appleSpeech:
       await self.appleService.loadModel(variant: variant)

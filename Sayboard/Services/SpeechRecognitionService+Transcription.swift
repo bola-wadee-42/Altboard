@@ -50,7 +50,7 @@ extension SpeechRecognitionService {
       case .parakeet:
         .failed("Parakeet was removed in this build")
       case .moonshine:
-        await self.moonshineService.transcribe(audioSamples: samples)
+        .failed("Moonshine was removed in this build")
       case .appleSpeech:
         await self.appleService.transcribe(audioSamples: samples)
       }
