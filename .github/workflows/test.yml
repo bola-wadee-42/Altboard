@@ -1,5 +1,6 @@
 name: Test (Simulator)
 # Runs the Sayboard unit tests on an iOS Simulator (GitHub macOS runner).
+# Re-run after the ModelsView lean fix (final 1.21.0 commit).
 
 on:
   workflow_dispatch:
