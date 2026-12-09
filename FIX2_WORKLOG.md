@@ -82,4 +82,43 @@ Verified by reading the typing path end to end (VC → proxy → layout → KeyB
 
 ## Commits
 
-(appended as they land)
+| e5c8cce | Remove Qwen/LLM stack entirely: LlamaCpp package, LLM services/coordinator, Models → Text Processing tab, AI Text Processing settings link, keyboard ✨/LLM panel/proxy wiring, LLM test suites; one-time launch cleanup (LegacyLLMCleanup) deletes Application Support/LLMModels and resets the LLM flags |
+| 8b4c384 | Typing layout: one shared edge inset for every row; toolbar collapsed to tools grid button + mic + delete; tools panel (Emoji/Clipboard/Snippets/Scan/Settings/Size); in-keyboard size control cycling the shared presets with live height re-application |
+| b091636 | Performance: cached keyboard size scale; clipboard capture gated on pasteboard changeCount, history published only on change; snippets loaded once per appearance into KeyboardState |
+| 98b1ce5 | Version 1.24.0 (build 35), both Info.plists; this worklog |
+| (this commit) | Worklog: verification record |
+
+## Verification (2026-12-09)
+
+- Simulator tests, run 48305773033: **success — 328 tests in 41 suites, 0 failures.**
+  (1.23.0's baseline was 375/45; the difference is exactly the deleted LLM test
+  suites — ChatTemplate, LLMActionSelection, LLMGenerationBudget — removed with
+  the feature. No speech/catalog test changed.)
+- Build IPA, run 48307891955: **success** on the first attempt.
+- IPA checked by hand: keyboard appex present; app and appex both **1.24.0 (35)**;
+  RequestsOpenAccess true; microphone and speech-recognition usage descriptions
+  present; background audio mode present; **no llama framework anywhere** in the
+  bundle (there is no Frameworks directory at all now).
+- Release `sayboard-ipa-13` published on `fix-1.24.0`; the published asset was
+  downloaded back and its SHA-256 matches the CI artifact byte-for-byte:
+  `3aa0782a2a8d9058935ffa6167c9d76c9afec3f8b3764776c5c965877db333ef`, 4,870,764 bytes
+  (down from 7,319,728 in 1.23.0 — the llama stack is out).
+
+## Notes / honest limits
+
+- The one-time cleanup runs when the APP is next opened (app `init`), not from
+  the keyboard: the model files live in the app's own Application Support, and
+  opening the app once after installing is also how he would check Models anyway.
+  It is flag-guarded to run exactly once and marks itself done before deleting,
+  so a failure can never become a retry loop.
+- Inert LLM types/keys stay in Shared (LLMConstants, LLMBridge, SharedSettings
+  llm* properties, manifest LLM entry decoding) purely so saved data from the
+  trial decodes — nothing reads them for behaviour, and KeyboardState's inert
+  llm* mirrors were left as the 1.22.0 clean state had them.
+- Live resize from the in-keyboard size tile: the layout re-renders at the new
+  scale immediately and the view controller re-applies its height constraint in
+  the same tap. If a future iOS quirk ever ignored the constraint change, the
+  brief's fallback applies — the new size would simply take effect on next open,
+  because the setting itself is already written.
+- Simulator tests cannot verify the visual centering, the tools panel feel or
+  typing smoothness on the real phone — only Bola's iPhone can.
