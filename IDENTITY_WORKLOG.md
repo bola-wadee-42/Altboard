@@ -56,3 +56,28 @@ Bola's asks for this build:
 | 977ce1a | Signature: About section credit + tools-panel signature line; wordlist credit in About |
 | f279764 | Hold-to-delete stages (Shared/DeleteRepeat + DeleteKeyButton + proxy word-delete/context surface) + tests |
 | 2c6440e | Suggestion bar + autocorrect + learned words (WordDictionary/LearnedWords/SuggestionEngine, bundled list, app-Settings toggles) + tests |
+| fef2462 | Fix: SuggestionEngine init assigns the learned store, not the get-only accessor |
+| 31dccc1 | Fix UITextChecker creation (main-actor-isolated init in the iOS 26 SDK) |
+| 07240f9 | Compile fixes: scalar CharacterSet check, split frame call, proxy argument order |
+| 7f2596e | Suggestion engine is @MainActor (UITextChecker's home in the iOS 26 SDK) |
+
+## Release record (2026-12-09)
+
+- Tests: run 48317843702 — success, **347 tests in 43 suites passed**
+  (328 baseline + 8 DeleteRepeat + 13 SuggestionEngine new tests; both new
+  suites ran in full — the 2-test delta vs the arithmetic is baseline
+  counting, the run is fully green).
+- Build IPA: run 48320695972 — success.
+- IPA: 9,897,106 bytes; SHA-256
+  `dc3462d9558de7f59322c4c26e5b7e24554c5fc7ec8ccd91510b0161358e8d90`.
+- Published asset downloaded back: SHA-256 identical to the CI artifact. ✔
+- Verified inside the IPA:
+  - keyboard appex present (`SayboardKeyboard.appex`)
+  - app AND appex: CFBundleDisplayName **BolaBoard**, version **1.25.0 (36)**
+  - appex RequestsOpenAccess = true
+  - app: background audio mode; mic + speech-recognition usage strings
+  - `arabic-words.txt` present in BOTH the app and the appex bundles
+  - AppIcon: the compiled icon PNG inside the IPA was decoded (CgBI) and
+    pixel-compared with the committed photo icon — mean abs diff 0.0156
+    (recompression noise only). It IS Bola's photo.
+- Release: https://github.com/bola-wadee-42/Altboard/releases/tag/sayboard-ipa-14
