@@ -2,6 +2,28 @@ import AVFoundation
 import Foundation
 import Speech
 
+/// Shared transcription plumbing: how a recogniser reports its load state and its results.
+/// These used to live in the WhisperKit service; Apple Speech is the only engine now, but
+/// the speech service and keyboard state still speak in these terms.
+enum ModelLoadState: Equatable, Sendable {
+  case unloaded
+  case loading
+  case loaded
+  case error(String)
+}
+
+struct TranscriptionOutput: Sendable {
+  let text: String
+  let firstWordStart: Float?
+  let lastWordEnd: Float?
+}
+
+enum TranscriptionResult: Sendable {
+  case text(TranscriptionOutput)
+  case noSpeech
+  case failed(String)
+}
+
 /// Arabic dictation through iOS's own on-device recogniser. No model to download, no extra memory
 /// beyond what the system already keeps, and it works offline once the device has the Arabic assets.
 @MainActor
