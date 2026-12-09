@@ -29,7 +29,7 @@ final class SuggestionEngine {
     englishProvider: WordSuggestionProvider? = nil,
   ) {
     self.arabic = arabic
-    self.learned = learned
+    self.learnedStore = learned
     self.englishProvider = englishProvider
   }
 
