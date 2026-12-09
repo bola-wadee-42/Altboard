@@ -33,11 +33,6 @@ jobs:
       - name: Install tools
         run: brew install xcodegen
 
-      - name: Bootstrap llama
-        run: |
-          chmod +x scripts/*.sh
-          scripts/bootstrap-llama.sh
-
       - name: Generate project
         run: xcodegen generate
 

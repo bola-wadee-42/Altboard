@@ -1,9 +1,11 @@
 import SwiftUI
 import UIKit
 
+/// Kept with its single case so SetupView's SceneStorage and any stored tab
+/// value from the 1.23.0 Qwen trial still decode; the Text Processing tab
+/// itself was removed with the LLM stack in 1.24.0.
 enum ModelTab: String, CaseIterable {
   case speechRecognition
-  case textProcessing
 
   static let storageKey = "modelsTab"
 }
@@ -13,27 +15,13 @@ struct ModelsView: View, Equatable {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 16) {
-        Picker(selection: self.$selectedTab) {
-          Text("Speech Recognition").tag(ModelTab.speechRecognition)
-          Text("Text Processing").tag(ModelTab.textProcessing)
-        } label: {
-          Text("Model Type")
+        if !self.hasAnyDownloadedModel {
+          self.noModelBanner
         }
-        .pickerStyle(.segmented)
 
-        switch self.selectedTab {
-        case .speechRecognition:
-          if !self.hasAnyDownloadedModel {
-            self.noModelBanner
-          }
-          self.sttContent
-
-        case .textProcessing:
-          LLMModelsSection()
-        }
+        self.sttContent
       }
       .padding()
-      .animation(.easeInOut(duration: 0.25), value: self.selectedTab)
     }
     .background(Color(.systemGroupedBackground))
     .navigationTitle("Models")
@@ -66,8 +54,6 @@ struct ModelsView: View, Equatable {
   }
 
   @EnvironmentObject private var downloadService: ModelDownloadService
-  @EnvironmentObject private var llmDownloadService: LLMDownloadService
-  @SceneStorage(ModelTab.storageKey) private var selectedTab = ModelTab.speechRecognition
   @State private var selectedVariant: ModelVariant?
   @State private var selectedLanguageFilter: String?
   @State private var showLanguagePicker = false

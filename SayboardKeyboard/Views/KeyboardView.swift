@@ -84,13 +84,13 @@ struct KeyboardProxy {
   let startDictation: () -> Void
   let stopDictation: () -> Void
   let cancelDictation: () -> Void
-  let requestLLMProcessing: (LLMAction, UUID?) -> Void
-  let undoLLM: () -> Void
-  let redoLLM: () -> Void
   let resolveHost: () -> Void
   let adjustTextPosition: (Int) -> Void
   let setActionBarVisible: (Bool) -> Void
   let setStatusStripHeight: (CGFloat) -> Void
+  /// The in-keyboard size control changed the size: re-apply the height constraint
+  /// at the new scale so the resize is live, without reopening the keyboard.
+  let keyboardSizeChanged: () -> Void
 }
 
 enum SetupBlocker {
