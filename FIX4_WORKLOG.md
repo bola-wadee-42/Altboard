@@ -87,19 +87,38 @@ function (`SetupBlocker.fullScreenBlocker`) so the behaviour is auditable in
 one place. Gate: the full suite must stay green at the 1.25.1 baseline
 (343 tests, 0 failures).
 
-## CI status (2026-12-09, in progress)
+## CI status (2026-12-09)
 
-Code commit `99629f7` pushed on `fix-1.25.2`. CI is currently blocked by
-GitHub `macos-15-intel` runner capacity: seven consecutive dispatched jobs
+Code commit `99629f7` pushed on `fix-1.25.2`. CI was blocked for ~2 hours by
+GitHub `macos-15-intel` runner capacity: eight consecutive dispatched jobs
 (test runs 48358869502, 48362303781, 48367715805, 48370958622; build runs
-48364574080, 48367724822; build run 48361796356 cancelled by hand) each died
-queued at ~15m00s with zero steps executed — no runner ever picked them up,
-so the code has not yet compiled or tested in CI. The same label ran fine
-earlier the same day for 1.25.1 (test 48350305295, build 48352829240, both
-success), so this reads as transient pool scarcity, not a code problem.
-Dispatch is being retried until a runner picks the jobs up; nothing will be
-published without a green test run.
+48364574080, 48367724822, 48380455992; build run 48361796356 cancelled by
+hand) each died queued at ~15m00s with zero steps executed — no runner ever
+picked them up. The same label ran fine earlier the same day for 1.25.1, so
+this was transient pool scarcity, not a code problem. An automatic
+retry-dispatch loop kept re-dispatching until runners picked the jobs up.
 
 ## Release record
 
-(filled in after CI + publish)
+- **Tests:** run 48374170274, conclusion **success** — "Test run with 343
+  tests in 43 suites passed", 0 failures (matches the 1.25.1 baseline
+  exactly; no test-target changes in this release).
+- **Build:** run 48383655823, conclusion **success** (15 steps).
+- **IPA verification** (CI artifact, before publish): app
+  `app.sayboard` 1.25.2 (38); keyboard appex `app.sayboard.keyboard`
+  1.25.2 (38), present under `PlugIns/`; `arabic-words.txt` present in both
+  app and appex; no llama framework/files anywhere in the bundle; app icon
+  MD5 `206612fe316af2f30044d688f00c3a6a`, identical to 1.25.1.
+- **Published:** release `sayboard-ipa-16` on branch `fix-1.25.2`
+  (target commit `a92c0c8`), 2026-12-09 —
+  https://github.com/bola-wadee-42/Altboard/releases/tag/sayboard-ipa-16
+- **IPA:** `Sayboard.ipa`, 9,893,903 bytes,
+  SHA-256 `25ca6c4abc2714598371a390e5d423bff28b74bdbc6ea19b1406fd239184b998`.
+  The published asset was downloaded back and its SHA-256 matches the CI
+  artifact exactly.
+- **Not merged into `main`** (per the established pattern).
+- **Unverifiable from here:** on-device behaviour is Bola's step — install
+  1.25.2 via SideStore: typing must work immediately with no blocker; the
+  mic button must show the shared-channel notice with Got It returning to
+  typing. Dictation still requires an AltStore install (SideStore's profile
+  grants no App Group; no code can change that).
