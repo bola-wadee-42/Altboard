@@ -457,6 +457,10 @@ extension KeyboardViewController {
         self?.previousSpaceTap = nil
         self?.textDocumentProxy.deleteBackward()
       },
+      deleteAll: { [weak self] in
+        self?.previousSpaceTap = nil
+        self?.deleteAllText()
+      },
       deletePreviousWord: { [weak self] in
         guard let self else { return }
         self.previousSpaceTap = nil
@@ -485,10 +489,6 @@ extension KeyboardViewController {
         }
         let contentType = proxy.textContentType
         return contentType == .password || contentType == .newPassword || contentType == .oneTimeCode
-      },
-      deleteAll: { [weak self] in
-        self?.previousSpaceTap = nil
-        self?.deleteAllText()
       },
       advanceToNextInputMode: { [weak self] in
         self?.advanceToNextInputMode()

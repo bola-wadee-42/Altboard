@@ -82,6 +82,6 @@ enum DeleteRepeat {
   }
 
   static func isWhitespace(_ character: Character) -> Bool {
-    CharacterSet.whitespaces.contains(character)
+    character.unicodeScalars.allSatisfy { CharacterSet.whitespaces.contains($0) }
   }
 }

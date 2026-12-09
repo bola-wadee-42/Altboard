@@ -185,7 +185,8 @@ struct TypingKeyboardLayout: View {
             ))
             .foregroundStyle(item == self.keyboardState.currentWord ? .secondary : .primary)
             .lineLimit(1)
-            .frame(maxWidth: .infinity, height: Self.stripHeight)
+            .frame(maxWidth: .infinity)
+            .frame(height: Self.stripHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
