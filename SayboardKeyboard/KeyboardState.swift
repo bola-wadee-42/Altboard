@@ -11,8 +11,11 @@ final class KeyboardState: ObservableObject {
   @Published var isSessionActive = false
   @Published var isModelLoading = false
   @Published var hasPreparedModelOnce = false
-  @Published var hasUsableModel = false
-  @Published var parakeetV3NeedsRedownload = false
+  /// Whether the App Group container — the shared channel between the app and this
+  /// keyboard — resolved at all. A sideload install whose signer did not entitle the
+  /// group leaves this false, and the keyboard must say so honestly instead of
+  /// blaming the microphone (whose flag it can no longer even read).
+  @Published var hasSharedChannel = AppGroup.containerURL != nil
   @Published var isMicrophoneAuthorized = false
   @Published var hasFullAccess = false
   @Published var useCustomSpaceBar = false
@@ -74,7 +77,6 @@ final class KeyboardState: ObservableObject {
   /// Snippets are loaded once per appearance (in refresh()), not re-read from
   /// UserDefaults on every render the way the layout used to do.
   @Published var snippets = [Snippet]()
-  @Published var isDictationLocked = false
   @Published var showsMicHint = false
 
   /// Last pasteboard changeCount the clipboard capture processed (see
@@ -131,8 +133,7 @@ final class KeyboardState: ObservableObject {
     self.isProcessing = false
     self.isModelLoading = self.settings.isModelLoading
     self.hasPreparedModelOnce = self.settings.hasPreparedModelOnce
-    self.hasUsableModel = self.settings.hasUsableModel
-    self.parakeetV3NeedsRedownload = false // Removed models never need a redownload in 1.23.0.
+    self.hasSharedChannel = AppGroup.containerURL != nil
     self.isMicrophoneAuthorized = self.settings.isMicrophoneAuthorized
     self.useCustomSpaceBar = self.settings.useCustomSpaceBar
     self.keyboardKind = self.settings.typingModeEnabled ? .typing : self.settings.keyboardKind
@@ -160,7 +161,6 @@ final class KeyboardState: ObservableObject {
     self.suggestionBarEnabled = self.settings.suggestionBarEnabled
     self.suggestionEngine.warmUp()
     self.snippets = self.settings.snippets.filter(\.isEnabled)
-    self.syncDictationLock()
     self.checkDiskSpace()
     let _ = self.displayLink != nil
   }
@@ -169,14 +169,6 @@ final class KeyboardState: ObservableObject {
     self.settings.synchronize()
     self.isModelLoading = self.settings.isModelLoading
     self.hasPreparedModelOnce = self.settings.hasPreparedModelOnce
-  }
-
-  func syncDictationLock() {
-    self.settings.synchronize()
-    self.isDictationLocked = self.settings.isDictationLocked
-    if self.isDictationLocked {
-      self.showLLMActions = false
-    }
   }
 
   func syncOnboardingPractice(hostProcessID: Int?) {

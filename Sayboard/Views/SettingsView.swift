@@ -81,9 +81,6 @@ struct SettingsView: View, Equatable {
       if !self.setupChecklist.isComplete || self.showsLowStorageWarning {
         self.setupSection
       }
-      #if APPSTORE
-      PurchaseSection()
-      #endif
       self.sessionSection
       self.historySection
       TextOutputSection()
@@ -184,7 +181,7 @@ struct SettingsView: View, Equatable {
       Text("\u{26A0}\u{FE0F} Action Required")
     } footer: {
       if !self.setupChecklist.isComplete {
-        Text("Altboard won’t work until these settings are configured")
+        Text("BolaBoard won’t work until these settings are configured")
       }
     }
   }

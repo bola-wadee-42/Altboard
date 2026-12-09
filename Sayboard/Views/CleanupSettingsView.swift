@@ -79,15 +79,15 @@ struct CleanupSettingsView: View {
   ]
 
   @AppStorage(SharedKey.spokenCommandsEnabled, store: UserDefaults(suiteName: AppGroup.identifier))
-  private var spokenCommands = true
+  private var spokenCommands = false
   @AppStorage(SharedKey.endPunctuationEnabled, store: UserDefaults(suiteName: AppGroup.identifier))
   private var endPunctuation = true
   @AppStorage(SharedKey.fillerRemovalEnabled, store: UserDefaults(suiteName: AppGroup.identifier))
-  private var removeFillers = true
+  private var removeFillers = false
   @AppStorage(SharedKey.repeatCollapseEnabled, store: UserDefaults(suiteName: AppGroup.identifier))
-  private var collapseRepeats = true
+  private var collapseRepeats = false
   @AppStorage(SharedKey.arabicTidyEnabled, store: UserDefaults(suiteName: AppGroup.identifier))
-  private var tidyArabic = true
+  private var tidyArabic = false
   @AppStorage(SharedKey.westernDigitsEnabled, store: UserDefaults(suiteName: AppGroup.identifier))
   private var westernDigits = false
   @AppStorage(SharedKey.dictationSoundsEnabled, store: UserDefaults(suiteName: AppGroup.identifier))

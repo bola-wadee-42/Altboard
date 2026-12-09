@@ -1,7 +1,7 @@
 import Combine
 import Foundation
 
-/// Speech-model state for Altboard 1.23.0: there is exactly one speech model, Apple's
+/// Speech-model state for BolaBoard 1.23.0: there is exactly one speech model, Apple's
 /// on-device Arabic recogniser, and it needs no download — it is part of iOS. This service
 /// keeps the API the rest of the app was built against (selection, "downloaded" state,
 /// usable-model sync) but reports Apple Arabic as always present and makes every

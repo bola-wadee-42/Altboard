@@ -23,8 +23,11 @@ extension SharedSettings {
     DictationAllowance(status: self.entitlementStatus, wordsUsed: self.freeWordsUsed)
   }
 
+  /// 1.25.1: the free-words paywall is gone. Dictation never locks in this build —
+  /// the property stays only so the old call sites and saved-data decoding keep
+  /// working, and it is constant false.
   var isDictationLocked: Bool {
-    StoreBuild.isEnabled && self.dictationAllowance.isExhausted
+    false
   }
 
   func chargeFreeWords(_ count: @autoclosure () -> Int, storeBuild: Bool = StoreBuild.isEnabled) {

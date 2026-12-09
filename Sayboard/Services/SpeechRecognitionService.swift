@@ -371,10 +371,6 @@ extension SpeechRecognitionService {
           return
         }
         guard self.hasValidSessionToken(caller: "requestStartDictation") else { return }
-        guard !self.settings.isDictationLocked else {
-          TranscriptionBridge.postDarwinNotification(DarwinNotificationName.dictationLockChanged)
-          return
-        }
         let _ = String(describing: self.activeLoadState)
         await self.startRecordingAfterModelLoad()
       }

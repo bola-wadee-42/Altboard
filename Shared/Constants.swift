@@ -2,29 +2,87 @@ import Foundation
 
 enum AppGroup {
   /// The App Group this build uses. Sideloading tools such as AltStore and SideStore rewrite the
-  /// group name per Apple ID and list the real names under ALTAppGroups in Info.plist, so read
-  /// that first and fall back to the hard-coded name. A `let` keeps it Sendable under Swift 6.
+  /// group name per Apple ID. AltStore lists the real names under ALTAppGroups in Info.plist;
+  /// SideStore does not, so the embedded provisioning profile is the next source — it is the
+  /// one place the signer wrote the groups it actually entitled. Fall back to the hard-coded
+  /// name last. A `let` keeps it Sendable under Swift 6.
   static let identifier: String = resolveIdentifier()
+
+  private static let altGroups: [String] = Bundle.main.infoDictionary?["ALTAppGroups"] as? [String] ?? []
+
+  /// The application groups in this bundle's own embedded provisioning profile (the app and
+  /// the keyboard extension each carry their own profile when sideloaded).
+  static let profileGroups: [String] = loadProfileGroups()
 
   private static func resolveIdentifier() -> String {
     let base = "group.app.sayboard.shared"
-    guard let groups = Bundle.main.infoDictionary?["ALTAppGroups"] as? [String], !groups.isEmpty else {
-      return base
-    }
     // Sideloading tools rewrite app group identifiers to include the signing team, so the names
     // no longer start with ours: AltStore/SideStore turn group.app.sayboard.shared into
     // something like group.ABCDE12345.group.app.sayboard.shared. Take an exact match first,
-    // then any group that still mentions sayboard, then whatever they listed.
+    // then any group that still mentions sayboard, then whatever was listed.
+    if let resolved = pickGroup(from: self.altGroups, base: base, caseInsensitive: false) {
+      return resolved
+    }
+    if let resolved = pickGroup(from: self.profileGroups, base: base, caseInsensitive: true) {
+      return resolved
+    }
+    return base
+  }
+
+  private static func pickGroup(from groups: [String], base: String, caseInsensitive: Bool) -> String? {
+    guard !groups.isEmpty else { return nil }
     if let exact = groups.first(where: { $0 == base }) { return exact }
-    if let named = groups.first(where: { $0.contains("sayboard") }) { return named }
+    if let named = groups.first(where: {
+      caseInsensitive ? $0.lowercased().contains("sayboard") : $0.contains("sayboard")
+    }) {
+      return named
+    }
     return groups[0]
+  }
+
+  private static func loadProfileGroups() -> [String] {
+    guard
+      let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+      let data = try? Data(contentsOf: url)
+    else {
+      return []
+    }
+    return self.parseProfileGroups(from: data)
+  }
+
+  /// Extracts the `application-groups` entitlement from a `.mobileprovision` blob. The file is
+  /// a CMS signature wrapped around an XML plist: slice the plist out, parse it, and read
+  /// Entitlements → application-groups. Pure and total: malformed input yields an empty array.
+  static func parseProfileGroups(from data: Data) -> [String] {
+    // Lossy decoding never fails; the plist itself is plain ASCII, so the markers survive
+    // whatever binary the CMS wrapper carries around them.
+    let text = String(decoding: data, as: UTF8.self)
+    guard
+      let start = text.range(of: "<?xml"),
+      let end = text.range(of: "</plist>", options: .backwards),
+      end.upperBound > start.lowerBound
+    else {
+      return []
+    }
+    let xml = String(text[start.lowerBound..<end.upperBound])
+    guard
+      let xmlData = xml.data(using: .utf8),
+      let plist = try? PropertyListSerialization.propertyList(from: xmlData, format: nil),
+      let dict = plist as? [String: Any],
+      let entitlements = dict["Entitlements"] as? [String: Any],
+      let groups = entitlements["application-groups"] as? [String]
+    else {
+      return []
+    }
+    return groups
   }
 
   /// One-line state for the in-app diagnostics screen.
   static var diagnosticsSummary: String {
-    let listed = (Bundle.main.infoDictionary?["ALTAppGroups"] as? [String])?.joined(separator: ",") ?? "none"
+    let listed = self.altGroups.isEmpty ? "none" : self.altGroups.joined(separator: ",")
+    let profile = self.profileGroups.isEmpty ? "none" : self.profileGroups.joined(separator: ",")
     let container = containerURL?.path ?? "nil"
-    return "group=\(identifier) container=\(container) altGroups=\(listed)"
+    return "group=\(identifier) container=\(container) altGroups=\(listed) profileGroups=\(profile)"
   }
 
   static var containerURL: URL? {
@@ -93,7 +151,6 @@ enum SharedKey {
   static let downloadStartedAt = "downloadStartedAt"
   static let preferredLanguagesPerVariant = "preferredLanguagesPerVariant"
   static let hasUsableModel = "hasUsableModel"
-  static let parakeetV3NeedsRedownload = "parakeetV3NeedsRedownload"
   static let audioLevel = "audioLevel"
   static let isMicrophoneAuthorized = "isMicrophoneAuthorized"
   static let hasCompletedOnboarding = "hasCompletedOnboarding"

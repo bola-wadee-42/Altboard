@@ -50,7 +50,6 @@ final class KeyboardViewController: UIInputViewController {
     self.setupTranscriptionObserver()
     self.setupSessionObservers()
     self.setupForegroundObserver()
-    self.setupDictationLockObserver()
     self.keyboardState.onStaleLevelDetected = { [weak self] in
       guard let self else { return }
       self.resetProcessingState()
@@ -522,36 +521,6 @@ extension KeyboardViewController {
         self?.applyKeyboardHeight()
       },
     )
-  }
-}
-
-extension KeyboardViewController {
-
-  private static var dictationLockObserver: DarwinNotificationObserver?
-
-  private func setupDictationLockObserver() {
-    Self.dictationLockObserver?.stopObserving()
-    Self.dictationLockObserver = TranscriptionBridge.observeDarwinNotification(
-      DarwinNotificationName.dictationLockChanged
-    ) {
-      DispatchQueue.main.async {
-        guard let vc = Self.activeInstance else { return }
-        vc.keyboardState.syncDictationLock()
-        guard vc.keyboardState.isDictationLocked, vc.staleFallbackTimer?.isValid == true else { return }
-        vc.staleFallbackTimer?.invalidate()
-        vc.staleFallbackTimer = nil
-        vc.openUnlockLink()
-      }
-    }
-  }
-
-  private func openUnlockLink() {
-    guard let url = DeepLink.unlockURL else { return }
-    if let openAction = self.keyboardState.openURLAction {
-      openAction(url)
-    } else {
-      self.openURL(url)
-    }
   }
 }
 

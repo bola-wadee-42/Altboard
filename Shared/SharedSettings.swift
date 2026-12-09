@@ -483,11 +483,16 @@ struct SharedSettings {
   }
 
   var dictationCleanupOptions: DictationCleanup.Options {
+    // Settled behaviour (1.25.1): dictation returns what he said, with only the light
+    // end punctuation on top. Every word-changing cleanup — spoken commands, filler
+    // removal, repeat collapse, Arabic tidy, digit conversion — is OFF unless he
+    // explicitly turned it on; an absent value must therefore read as false for
+    // those, and as true only for endPunctuation.
     DictationCleanup.Options(
-      spokenCommands: self.boolDefaultingTrue(SharedKey.spokenCommandsEnabled),
-      removeFillers: self.boolDefaultingTrue(SharedKey.fillerRemovalEnabled),
-      collapseRepeats: self.boolDefaultingTrue(SharedKey.repeatCollapseEnabled),
-      tidyArabic: self.boolDefaultingTrue(SharedKey.arabicTidyEnabled),
+      spokenCommands: self.defaults.bool(forKey: SharedKey.spokenCommandsEnabled),
+      removeFillers: self.defaults.bool(forKey: SharedKey.fillerRemovalEnabled),
+      collapseRepeats: self.defaults.bool(forKey: SharedKey.repeatCollapseEnabled),
+      tidyArabic: self.defaults.bool(forKey: SharedKey.arabicTidyEnabled),
       westernDigits: self.defaults.bool(forKey: SharedKey.westernDigitsEnabled),
       endPunctuation: self.boolDefaultingTrue(SharedKey.endPunctuationEnabled),
     )

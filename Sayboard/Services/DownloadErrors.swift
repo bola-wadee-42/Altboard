@@ -1,10 +1,30 @@
 import Foundation
 
+/// Errors from fetching the (now historical) model manifest. Kept because the
+/// download-error mapping still recognises it; the manifest machinery itself was
+/// removed in 1.25.1 when Apple Speech became the only, download-free engine.
+enum ManifestError: LocalizedError {
+  case invalidURL
+  case networkError(Error)
+  case decodingError(Error)
+
+  var errorDescription: String? {
+    switch self {
+    case .invalidURL:
+      "Invalid manifest URL"
+    case .networkError(let error):
+      "Network error fetching manifest: \(error.localizedDescription)"
+    case .decodingError(let error):
+      "Failed to decode manifest: \(error.localizedDescription)"
+    }
+  }
+}
+
 /// Maps a model-download failure to the plain message shown on the model card. This used
 /// to live in the speech download service; the Qwen downloads are the ones that need it now.
 func localizedDownloadError(_ error: Error) -> LocalizedStringResource {
   if case R2DownloadError.appTooOldForModel = error {
-    return "Update Altboard to use this model."
+    return "Update BolaBoard to use this model."
   }
   if isOutOfSpaceError(error) {
     return "Not enough storage space. Free up space and try again."

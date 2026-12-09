@@ -20,21 +20,6 @@ struct MainTabView: View {
     .onChange(of: self.isBehindOnboarding) { _, isBehind in
       if !isBehind { self.activeBanner = self.recheckBanner() }
     }
-    .onReceive(NotificationCenter.default.publisher(for: .purchaseScreenRequested)) { _ in
-      guard !self.isBehindOnboarding else { return }
-      self.isPurchaseScreenPresented = true
-    }
-    .onChange(of: self.isDictationLocked) { _, isLocked in
-      if isLocked {
-        if self.activeBanner == nil { self.activeBanner = .freeDictationUsedUp }
-      } else {
-        self.recheckActiveBanner()
-      }
-    }
-    .onChange(of: self.entitlementStatus) { _, status in
-      if status == .unlocked { self.isPurchaseScreenPresented = false }
-    }
-    .purchaseScreen(isPresented: self.$isPurchaseScreenPresented)
     .sheet(isPresented: self.$isScanPresented) {
       NavigationStack {
         ScanTextView()
@@ -54,35 +39,30 @@ struct MainTabView: View {
   }
 
   private enum SetupBanner {
+    case sharedChannelMissing
     case micDenied
     case keyboardMissing
     case fullAccessMissing
-    case noModel
-    case modelRemovedByUpdate
-    case freeDictationUsedUp
     case newName
 
     var title: LocalizedStringKey {
       switch self {
+      case .sharedChannelMissing: "Shared Channel Missing"
       case .micDenied: "No Microphone Access"
       case .keyboardMissing: "Keyboard Not Added"
       case .fullAccessMissing: "Full Access Required"
-      case .noModel: "No Model Installed"
-      case .modelRemovedByUpdate: "Model Update Required"
-      case .freeDictationUsedUp: "Free Dictation Used Up"
-      case .newName: "We’re Now Altboard"
+      case .newName: "We’re Now BolaBoard"
       }
     }
 
     var subtitle: LocalizedStringKey {
       switch self {
-      case .micDenied: "Enable microphone access so Altboard can hear you. Your audio never leaves your device."
-      case .keyboardMissing: "Altboard needs to be added as a keyboard to use voice dictation in any app."
-      case .fullAccessMissing: "Altboard needs Full Access to hear your voice from the keyboard."
-      case .noModel: "Download a speech recognition model to start using voice input."
-      case .modelRemovedByUpdate: "Parakeet v3 has been updated and needs to be downloaded again."
-      case .freeDictationUsedUp: "Support Altboard with a one-time purchase to keep dictating."
-      case .newName: "Nothing else changes. In your keyboard list, look for Altboard."
+      case .sharedChannelMissing:
+        "This install is missing the shared channel between BolaBoard and its keyboard, so dictation can't work. Reinstall BolaBoard (choose Keep App Extensions) to fix it."
+      case .micDenied: "Enable microphone access so BolaBoard can hear you. Your audio never leaves your device."
+      case .keyboardMissing: "BolaBoard needs to be added as a keyboard to use voice dictation in any app."
+      case .fullAccessMissing: "BolaBoard needs Full Access to hear your voice from the keyboard."
+      case .newName: "Nothing else changes. In your keyboard list, look for BolaBoard."
       }
     }
   }
@@ -91,30 +71,14 @@ struct MainTabView: View {
 
   private static let defaultLanguage = AppLanguageConfig.fallback
 
-  private static var isSpeechModelDownloading: Bool {
-    ModelVariant.allCases.contains {
-      BackgroundDownloadManager.shared.hasActiveDownload(variantRawValue: $0.rawValue, downloadType: .stt)
-    }
-  }
-
   @EnvironmentObject private var permissionService: PermissionService
   @EnvironmentObject private var pipTutorialService: PiPTutorialService
   @AppStorage(SharedKey.appLanguage) private var appLanguage = defaultLanguage
-  @AppStorage(SharedKey.entitlementStatus, store: UserDefaults(suiteName: AppGroup.identifier))
-  private var entitlementStatus = EntitlementStatus.unknown
-  @AppStorage(SharedKey.freeWordsUsed, store: UserDefaults(suiteName: AppGroup.identifier))
-  private var freeWordsUsed = 0
   @Environment(\.scenePhase) private var scenePhase
   @SceneStorage("selectedTab") private var selectedTab = TabID.history.rawValue
   @State private var activeBanner: SetupBanner?
   @State private var settingsStackID = UUID()
-  @State private var isPurchaseScreenPresented = false
   @State private var isScanPresented = false
-
-  private var isDictationLocked: Bool {
-    StoreBuild.isEnabled
-      && DictationAllowance(status: self.entitlementStatus, wordsUsed: self.freeWordsUsed).isExhausted
-  }
 
   private var tabsWithHandlers: some View {
     Group {
@@ -126,11 +90,6 @@ struct MainTabView: View {
     }
     .onOpenURL { url in
       self.handleTabDeepLink(url)
-    }
-    .onReceive(NotificationCenter.default.publisher(for: .dictationFailedNoModel)) { _ in
-      guard !self.isBehindOnboarding else { return }
-      self.selectedTab = TabID.models.rawValue
-      self.activeBanner = .noModel
     }
     .onReceive(NotificationCenter.default.publisher(for: .dictationFailedNoMic)) { _ in
       guard !self.isBehindOnboarding else { return }
@@ -211,20 +170,20 @@ struct MainTabView: View {
       fullAccessGranted: PermissionService.hasFullAccessSync(),
       hasUsableModel: settings.hasUsableModel,
     )
-    return Self.banner(for: checklist, isDictationLocked: settings.isDictationLocked)
+    return Self.banner(for: checklist)
   }
 
-  private static func banner(for checklist: SetupChecklist, isDictationLocked: Bool) -> SetupBanner? {
+  private static func banner(for checklist: SetupChecklist) -> SetupBanner? {
     guard UserDefaults.standard.bool(forKey: SharedKey.hasCompletedOnboarding) else { return nil }
     if NewNameNotice().isDue { return .newName }
+    // Before the microphone check, exactly like the keyboard: with no App Group
+    // container the mic flag is unreadable, so a mic warning would blame the wrong thing.
+    if AppGroup.containerURL == nil { return .sharedChannelMissing }
     let postponed = OnboardingRecordStore().load().postponedSteps
     if !checklist.microphoneGranted, !postponed.contains(.microphone) { return .micDenied }
     if !checklist.keyboardAdded, !postponed.contains(.keyboard) { return .keyboardMissing }
     if !checklist.fullAccessGranted, !postponed.contains(.keyboard) { return .fullAccessMissing }
-    if !checklist.hasUsableModel, !postponed.contains(.languages), !Self.isSpeechModelDownloading {
-      return .noModel
-    }
-    return isDictationLocked ? .freeDictationUsedUp : nil
+    return nil
   }
 
   private static func tutorialVideoForBanner(_ banner: SetupBanner) -> TutorialVideo? {
@@ -232,7 +191,7 @@ struct MainTabView: View {
     case .micDenied: .microphone
     case .keyboardMissing: .addKeyboard
     case .fullAccessMissing: .fullAccess
-    case .noModel, .modelRemovedByUpdate, .freeDictationUsedUp, .newName: nil
+    case .sharedChannelMissing, .newName: nil
     }
   }
 
@@ -243,7 +202,7 @@ struct MainTabView: View {
 
   private func recheckBanner() -> SetupBanner? {
     let checklist = SetupChecklist(permissions: self.permissionService, hasUsableModel: SharedSettings().hasUsableModel)
-    return Self.banner(for: checklist, isDictationLocked: self.isDictationLocked)
+    return Self.banner(for: checklist)
   }
 
   private func bannerView(for banner: SetupBanner) -> SetupBannerView {
@@ -257,22 +216,11 @@ struct MainTabView: View {
 
   private func bannerActions(for banner: SetupBanner) -> [SetupBannerAction] {
     switch banner {
-    case .noModel, .modelRemovedByUpdate:
+    case .sharedChannelMissing:
       [
-        SetupBannerAction(title: "Open Models", style: .primary) {
+        SetupBannerAction(title: "Got It", style: .primary) {
           self.activeBanner = nil
-          self.selectedTab = TabID.models.rawValue
         }
-      ]
-
-    case .freeDictationUsedUp:
-      [
-        SetupBannerAction(title: "Get Full Version", style: .primary) {
-          self.isPurchaseScreenPresented = true
-        },
-        SetupBannerAction(title: "Not Now", style: .secondary) {
-          self.activeBanner = nil
-        },
       ]
 
     case .newName:
@@ -305,7 +253,7 @@ struct MainTabView: View {
       AnyView(FullAccessTutorialView(includeFullAccessRow: false))
     case .fullAccessMissing:
       AnyView(FullAccessTutorialView())
-    case .noModel, .modelRemovedByUpdate, .freeDictationUsedUp, .newName:
+    case .sharedChannelMissing, .newName:
       nil
     }
   }
@@ -330,13 +278,9 @@ struct MainTabView: View {
 
     case DeepLink.modelsHost:
       self.selectedTab = TabID.models.rawValue
-      self.activeBanner = .noModel
 
     case DeepLink.setupMicHost:
       self.activeBanner = nil
-
-    case DeepLink.unlockHost:
-      if self.isDictationLocked { self.isPurchaseScreenPresented = true }
 
     case DeepLink.scanHost:
       self.isScanPresented = true

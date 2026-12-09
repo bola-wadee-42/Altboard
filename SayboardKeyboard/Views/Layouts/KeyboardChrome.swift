@@ -70,15 +70,11 @@ struct KeyboardStatusStrip: View {
               self.keyboardState.dictationOutcome = nil
             }
             .transition(.opacity)
-          } else if self.keyboardState.isDictationLocked {
-            DictationLockedLabel()
-              .transition(.opacity)
           }
         }
         .animation(.easeOut(duration: 0.3), value: self.keyboardState.isModelLoading)
         .animation(.easeOut(duration: 0.3), value: self.keyboardState.isLowDiskSpace)
         .animation(.easeOut(duration: 0.3), value: self.keyboardState.dictationOutcome)
-        .animation(.easeOut(duration: 0.3), value: self.keyboardState.isDictationLocked)
         .background {
           GeometryReader { geo in
             Color.clear

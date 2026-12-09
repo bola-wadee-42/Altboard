@@ -52,7 +52,7 @@ struct ScanTextView: View {
             Label(self.sentNotice ? "Ready in the keyboard" : "Send to Keyboard", systemImage: "keyboard")
           }
         } footer: {
-          Text("Send to Keyboard puts the text where Altboard's dictation goes, so the next time you open the keyboard you can insert it with one tap.")
+          Text("Send to Keyboard puts the text where BolaBoard's dictation goes, so the next time you open the keyboard you can insert it with one tap.")
         }
       }
     }

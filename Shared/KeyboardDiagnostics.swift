@@ -15,7 +15,7 @@ enum KeyboardDiagnostics {
     let bundleID = bundle.bundleIdentifier ?? "?"
 
     var lines: [String] = []
-    lines.append("Altboard diagnostics")
+    lines.append("BolaBoard diagnostics")
     lines.append("app=\(version) (\(build)) bundle=\(bundleID)")
     lines.append("ios=\(UIDevice.current.systemVersion) device=\(UIDevice.current.model)")
     lines.append("locale=\(Locale.preferredLanguages.prefix(3).joined(separator: ","))")

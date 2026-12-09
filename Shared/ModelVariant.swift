@@ -10,7 +10,7 @@ enum STTEngine: String, Codable, Sendable {
   }
 }
 
-/// Altboard's only speech model: Apple's on-device Arabic recogniser. The Whisper, Parakeet
+/// BolaBoard's only speech model: Apple's on-device Arabic recogniser. The Whisper, Parakeet
 /// and Moonshine models that Sayboard offered were removed in 1.23.0 at Bola's request —
 /// Apple Arabic is the only engine that worked for him in Arabic and English, and the rest
 /// only cost size, downloads and broken-model failures. A saved selection from an older
@@ -127,10 +127,4 @@ enum ModelDownloadState: Equatable, Sendable {
     guard case .error(let message) = self else { return nil }
     return message
   }
-}
-
-enum ModelServer {
-  static let baseURL = "https://models.sayboard.app"
-  static let manifestPath = "/manifest.json"
-  static let manifestURL = "\(baseURL)\(manifestPath)"
 }

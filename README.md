@@ -1,134 +1,87 @@
-<div align="center">
-<br>
-<img src="assets/app-icon.svg" width="160" />
-</div>
+# BolaBoard
 
-<div align="center">
+A personal voice-and-typing keyboard for iPhone, built for natural Egyptian Arabic
+dictation. You speak the way you talk; BolaBoard types what you said — with only
+light end punctuation (`؟` `.` `،`) added, never a rewrite.
 
-# Altboard
+BolaBoard is a sideloaded build (AltStore / SideStore with a free Apple ID). There
+is no account, no server, no subscription, and dictation never locks.
 
-</div>
+## What it does
 
-<p align="center">
-  This repository contains the complete source code of Altboard — privacy-first voice keyboard for iPhone and iPad. All speech recognition runs on-device with no servers, no accounts, and no tracking.
-</p>
+- **Arabic dictation** with Apple's on-device Speech recognizer (`ar-EG` preferred,
+  falling back to `ar-SA`). No model downloads — Apple Speech is the only engine.
+  English words spoken mid-sentence stay in English.
+- **Light-touch post-processing**: end punctuation on by default. Spoken commands,
+  filler removal, repeat collapsing and digit conversion are off unless you turn
+  them on in the app (Settings → Dictation Cleanup).
+- **Gboard-order Arabic layout** (row 1 `ض ص ث ق ف غ ع ه خ ح ج`, row 2
+  `ط ك م ن ت ا ل ب ي س ش`, row 3 `د ظ ز و ة ى ر ؤ ء ذ` + delete; `ئ` on long-press
+  `ي`, `لا` on long-press `ل`) plus an English layout. Swipe the spacebar to switch
+  language — there is no globe key.
+- **Suggestion bar + conservative autocorrect** for typing (never applied to
+  dictation), with a personal learned-words dictionary: words you use repeatedly —
+  names especially — are learned and suggested; undoing a correction teaches it
+  instantly. Both can be toggled in the app under Settings → Keyboard.
+- **Clipboard history** with pinning (captured when the keyboard opens and when you
+  tap the clipboard button — iOS gives extensions no background monitoring).
+- **Snippets**, **Scan Text** (OCR into the current field), an **emoji strip**, a
+  **number row**, and a **keyboard size control** (0.85 / 1.0 / 1.15 / 1.3).
+- **Tools panel** (grid button): Emoji, Clipboard, Snippets, Scan Text, Settings,
+  Size. Staged hold-delete: characters, then faster characters, then whole words.
+- Dark rounded keys, wide spacebar labelled العربية, big blue circular return key.
+  No GIF, anywhere.
 
-<p align="center">
-  <a href="https://apps.apple.com/app/id6760622185">
-    <img src="assets/app-store-badge.svg" alt="Download on the App Store" width="180" />
-  </a>
-</p>
+## How dictation works
 
-## Features
+An iOS keyboard extension cannot use the microphone, so the BolaBoard app records
+and transcribes while the keyboard asks it to. The app and the keyboard talk
+through an **App Group** shared container. If an install loses that shared channel
+(a signer that didn't entitle the group), both the app and the keyboard say so
+plainly — "Shared Channel Missing" — instead of blaming the microphone. Reinstall
+with **Keep App Extensions** to fix it.
 
-| Dark Mode                                                          | Light Mode                                                           |
-| ------------------------------------------------------------------ | -------------------------------------------------------------------- |
-| <img src="assets/keyboard-dark.png" alt="Dark Mode" width="400" /> | <img src="assets/keyboard-light.png" alt="Light Mode" width="400" /> |
+## Install (sideloading)
 
-- On-device speech recognition with multiple engines (WhisperKit, Moonshine, Parakeet)
-- On-device LLM text processing: grammar correction, tone adjustment, rewriting
-- Works as a system keyboard for voice dictation in any app
-- 90+ languages with automatic language detection
-- Fully offline — no internet required
-- No analytics, no tracking, no accounts, no data collection
+1. Get the latest IPA from this repo's GitHub Releases (`sayboard-ipa-*` tags).
+2. Install with **AltStore** or **SideStore**. When asked, choose
+   **Keep App Extensions (Use Main Profile)** — this keeps the keyboard extension
+   and the App Group that the microphone handoff depends on.
+3. Open the BolaBoard app once after installing, then enable the keyboard in
+   iOS Settings → General → Keyboard → Keyboards, with **Allow Full Access** on.
+4. Free Apple ID installs expire after 7 days: refresh before then (SideStore:
+   connect LocalDevVPN → Refresh All; Wi-Fi required).
 
-| <img src="assets/screenshot-1.png" alt="Text Processing" width="200" /> | <img src="assets/screenshot-2.png" alt="Privacy & Pricing" width="200" /> | <img src="assets/screenshot-3.png" alt="Writing Style" width="200" /> | <img src="assets/screenshot-4.png" alt="Local AI Models" width="200" /> |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+## Troubleshooting
 
-## Supported Languages
+In the app: **Settings → Report a Problem → Copy Diagnostics**, then paste the
+text anywhere to read it. The `appGroup` line is the important one:
 
-Altboard supports 90+ languages with automatic language detection:
-
-🇦🇫 🇦🇱 🇦🇩 🇦🇲 🇦🇿 🇧🇩 🇧🇾 🇧🇦 🇧🇬 🇰🇭 <br />
-🇨🇳 🇨🇩 🇭🇷 🇨🇿 🇩🇰 🇪🇪 🇪🇹 🇫🇴 🇫🇮 🇫🇷 <br />
-🇬🇪 🇩🇪 🇬🇷 🇭🇹 🇭🇰 🇭🇺 🇮🇸 🇮🇳 🇮🇩 🇮🇷 <br />
-🇮🇱 🇮🇹 🇯🇵 🇰🇿 🇰🇷 🇱🇦 🇱🇻 🇱🇹 🇱🇺 🇲🇰 <br />
-🇲🇬 🇲🇾 🇲🇹 🇲🇳 🇲🇲 🇳🇵 🇳🇱 🇳🇿 🇳🇬 🇳🇴 <br />
-🇵🇰 🇵🇭 🇵🇱 🇵🇹 🇷🇴 🇷🇺 🇸🇦 🇷🇸 🇸🇰 🇸🇮 <br />
-🇸🇴 🇿🇦 🇪🇸 🇱🇰 🇸🇪 🇹🇯 🇹🇿 🇹🇭 🇹🇲 🇹🇷 <br />
-🇺🇦 🇺🇸 🇺🇿 🇻🇦 🇻🇳 🏴󠁧󠁢󠁷󠁬󠁳󠁿 🇿🇼 🏳️ <br />
+- `container=<a path>` — the shared channel works.
+- `container=nil` — the install is missing its App Group; reinstall with
+  Keep App Extensions.
+- `profileGroups=…` shows the groups your signer actually entitled (read from the
+  embedded provisioning profile), and `altGroups=…` the ones AltStore listed.
 
 ## Building
 
-To get started, you need a [Mac](https://www.apple.com/mac/), [Xcode](https://developer.apple.com/xcode/) 16.4+ (iOS 17.0+ deployment target), and a (free) [Apple Developer Account](https://developer.apple.com/programs/).
+The Xcode project is generated — never edit `.xcodeproj` by hand.
 
-### 1. Install Dependencies
+- `project.yml` is the source of truth (XcodeGen). App/keyboard bundle IDs:
+  `app.sayboard` / `app.sayboard.keyboard`; App Group `group.app.sayboard.shared`;
+  deep-link scheme `sayboard`.
+- CI is two manually-dispatched GitHub workflows:
+  - `.github/workflows/test.yml` — runs the full unit-test suite.
+  - `.github/workflows/build-ipa.yml` — builds the unsigned IPA and uploads it as
+    an artifact; releases are cut from that artifact with the IPA attached.
 
-1. If your Xcode installation is fresh, make sure that command line tools are selected:
+Version numbers live in `Sayboard/Info.plist` and `SayboardKeyboard/Info.plist`
+(`CFBundleShortVersionString` / `CFBundleVersion`) — bump both together.
 
-   ```sh
-   sudo xcode-select --switch /Applications/Xcode.app
-   ```
+## Layout of the repo
 
-2. Install the tools needed to build the project:
-
-   ```sh
-   brew install xcodegen swiftformat swiftlint
-   ```
-
-   (If you don't have [Homebrew](https://brew.sh), see their [official install instructions](https://brew.sh).)
-
-3. Download the llama.cpp XCFramework (required for on-device LLM features):
-
-   ```sh
-   ./scripts/bootstrap-llama.sh
-   ```
-
-### 2. Setup Project
-
-1. Generate the Xcode project from `project.yml`:
-
-   ```sh
-   xcodegen generate
-   ```
-
-2. Open `Sayboard.xcodeproj` in Xcode
-
-3. For both the `Sayboard` and `SayboardKeyboard` targets:
-   1. Set "Team" to the team of your developer account under Signing & Capabilities
-
-4. Choose `Sayboard` as scheme and a simulator
-
-### 3. Build and Run
-
-1. Build and Run (Cmd+R)
-
-A build you make yourself is the full app: Run, Test and the Release configuration have no purchase screen and no limit on dictation. The App Store version gives 3,000 free words of dictation and then asks for a one-time purchase. That purchase is a way to support Altboard's development, and if you can't or would rather not pay, building it yourself is free and always will be.
-
-In the `Sayboard` scheme, only Product › Archive uses the `AppStore` configuration, which compiles the purchase code. To archive a build for your own devices, set `config: Release` under `schemes` › `Sayboard` › `archive` in `project.yml` and run `xcodegen generate` again; a change made in Xcode's scheme editor is lost on the next generate. Otherwise the archive treats your install as a free App Store download, and your own bundle ID has no purchase that could unlock it. The `Sayboard StoreKit` scheme builds that App Store version for Run, Profile, Analyze and Archive, and runs the purchase flow locally against `StoreKit/Sayboard.storekit`.
-
-## Bug Reports and Questions
-
-Settings has a Report a Problem section that opens either a prefilled GitHub issue or a prefilled email, whichever you prefer. Both carry the app version, the iOS version and the device identifier, so the report arrives ready to work on.
-
-You can also write directly to [support@altboard.app](mailto:support@altboard.app).
-
-Altboard doesn't collect any analytics or telemetry, so we rely on your feedback to find and fix problems.
-
-## Source Code Release Policy
-
-This source code repository will be updated for every public non-beta release. There will be one commit per released version.
-
-## Contributions
-
-We welcome contributions via GitHub pull requests. For bug fixes and small improvements, feel free to open a PR directly. For larger changes, please open an issue first to discuss the approach.
-
-## License
-
-Altboard is licensed under the [GNU General Public License v3](LICENSE).
-
-    Copyright (c) 2025 Altboard
-    This program is free software: you can redistribute it and/or modify
-    it under the terms of the GNU General Public License as published by
-    the Free Software Foundation, either version 3 of the License, or
-    (at your option) any later version.
-
-    This program is distributed in the hope that it will be useful,
-    but WITHOUT ANY WARRANTY; without even the implied warranty of
-    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-    GNU General Public License for more details.
-
-    You should have received a copy of the GNU General Public License
-    along with this program. If not, see <https://www.gnu.org/licenses/>.
-
-We are publishing the source code in good faith, with transparency being the main goal. By having users pay for the development of the app, we can ensure that our goals sustainably align with the goals of our users: great privacy and security, no ads, no collection of user data.
+- `Sayboard/` — the host app (recording, transcription, settings, history).
+- `SayboardKeyboard/` — the keyboard extension.
+- `Shared/` — code shared by both (settings, App Group resolution, cleanup,
+  suggestion engine, learned words, bundled Arabic wordlist).
+- `SayboardTests/` — unit tests (Swift Testing).

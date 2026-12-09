@@ -5,7 +5,7 @@ enum SupportLinks {
   static let supportAddress = "support@altboard.app"
 
   static var newIssueURL: URL? {
-    var components = URLComponents(string: "https://github.com/Altboard/Altboard/issues/new")
+    var components = URLComponents(string: "https://github.com/bola-wadee-42/Altboard/issues/new")
     components?.queryItems = [
       URLQueryItem(name: "title", value: Self.subject),
       URLQueryItem(name: "body", value: Self.body),
@@ -24,7 +24,7 @@ enum SupportLinks {
     return components.url
   }
 
-  private static let subject = "Altboard bug report"
+  private static let subject = "BolaBoard bug report"
 
   private static var body: String {
     """
@@ -35,7 +35,7 @@ enum SupportLinks {
 
 
     ---
-    Altboard \(self.appVersion)
+    BolaBoard \(self.appVersion)
     iOS \(self.systemVersion)
     \(self.deviceIdentifier)
     """

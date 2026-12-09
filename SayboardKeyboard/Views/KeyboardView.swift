@@ -106,40 +106,39 @@ struct KeyboardProxy {
 
 enum SetupBlocker {
   case fullAccessMissing
+  case sharedChannelMissing
   case micDenied
-  case noModel
-  case modelRemovedByUpdate
 
   var icon: String {
     switch self {
     case .fullAccessMissing: "lock.open"
+    case .sharedChannelMissing: "exclamationmark.triangle"
     case .micDenied: "mic.slash"
-    case .noModel, .modelRemovedByUpdate: "arrow.down.circle"
     }
   }
 
   var message: LocalizedStringKey {
     switch self {
-    case .fullAccessMissing: "Full Access is disabled. Open the Altboard app for setup instructions"
-    case .micDenied: "Microphone is disabled. Allow Altboard microphone access to recognize your speech"
-    case .noModel: "No speech model yet. Download a speech model to start using voice input"
-    case .modelRemovedByUpdate: "Parakeet v3 was updated. Open Altboard to download it again"
+    case .fullAccessMissing: "Full Access is disabled. Open the BolaBoard app for setup instructions"
+    case .sharedChannelMissing:
+      "This install is missing the shared channel between BolaBoard and its keyboard, so dictation can't work. Reinstall BolaBoard (choose Keep App Extensions) to fix it"
+    case .micDenied: "Microphone is disabled. Allow BolaBoard microphone access to recognize your speech"
     }
   }
 
   var buttonTitle: LocalizedStringKey {
     switch self {
     case .fullAccessMissing: "Open Settings"
+    case .sharedChannelMissing: "Open BolaBoard"
     case .micDenied: "Open Settings"
-    case .noModel, .modelRemovedByUpdate: "Open Models"
     }
   }
 
   var linkURL: URL? {
     switch self {
     case .fullAccessMissing: nil
+    case .sharedChannelMissing: DeepLink.settingsURL
     case .micDenied: DeepLink.setupMicURL
-    case .noModel, .modelRemovedByUpdate: DeepLink.modelsURL
     }
   }
 }
@@ -247,10 +246,12 @@ struct KeyboardView: View {
   private var activeBlocker: SetupBlocker? {
     if !self.keyboardState.hasFullAccess {
       .fullAccessMissing
+    } else if !self.keyboardState.hasSharedChannel {
+      // Checked before the microphone: without the App Group container the keyboard
+      // cannot see the mic flag the app writes, so blaming the microphone would lie.
+      .sharedChannelMissing
     } else if !self.keyboardState.isMicrophoneAuthorized {
       .micDenied
-    } else if !self.keyboardState.hasUsableModel {
-      self.keyboardState.parakeetV3NeedsRedownload ? .modelRemovedByUpdate : .noModel
     } else {
       nil
     }

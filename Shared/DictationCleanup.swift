@@ -8,10 +8,12 @@ import Foundation
 enum DictationCleanup {
 
   struct Options: Equatable, Sendable {
-    var spokenCommands = true
-    var removeFillers = true
-    var collapseRepeats = true
-    var tidyArabic = true
+    // Defaults are the settled behaviour: only the light end punctuation is on.
+    // Every word-changing step is opt-in (see SharedSettings.dictationCleanupOptions).
+    var spokenCommands = false
+    var removeFillers = false
+    var collapseRepeats = false
+    var tidyArabic = false
     var westernDigits = false
     var endPunctuation = true
   }

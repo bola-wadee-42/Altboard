@@ -608,7 +608,7 @@ struct TypingKeyboardLayout: View {
           Image(systemName: "text.bubble")
             .font(.system(size: 22.kbScaled))
             .foregroundStyle(.secondary)
-          Text("No snippets yet. Add them in the Altboard app under Settings, then Text, then Snippets.")
+          Text("No snippets yet. Add them in the BolaBoard app under Settings, then Text, then Snippets.")
             .font(.system(size: 13.kbScaled))
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)

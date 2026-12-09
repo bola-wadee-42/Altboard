@@ -37,12 +37,12 @@ struct DictationOutcomeLabel: View {
     case .engineFailed:
       let error = (SharedSettings().lastDictationError ?? "").lowercased()
       if error.contains("not enough free memory") {
-        return Text("Not enough memory for this model. Pick a smaller one in Altboard")
+        return Text("Not enough memory for this model. Pick a smaller one in BolaBoard")
       }
       if error.contains("whisper load failed") {
-        return Text("This model did not load. Re-download it in Altboard")
+        return Text("This model did not load. Re-download it in BolaBoard")
       }
-      return Text("Dictation failed. Try a different speech model in Altboard")
+      return Text("Dictation failed. Try a different speech model in BolaBoard")
     }
   }
 }

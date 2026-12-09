@@ -15,10 +15,6 @@ struct ModelsView: View, Equatable {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 16) {
-        if !self.hasAnyDownloadedModel {
-          self.noModelBanner
-        }
-
         self.sttContent
       }
       .padding()
@@ -37,7 +33,7 @@ struct ModelsView: View, Equatable {
         availableLanguages: variant.supportedLanguages,
         titleKey: "Recognize",
         autoDetectKey: "Auto-detect (any language)",
-        footnoteKey: "Altboard will prioritize these languages. Pick a single language for the most accurate recognition.",
+        footnoteKey: "BolaBoard will prioritize these languages. Pick a single language for the most accurate recognition.",
       )
     }
     .sensoryFeedback(.selection, trigger: self.selectionHapticTrigger)
@@ -66,10 +62,6 @@ struct ModelsView: View, Equatable {
     self.selectedVariant ?? self.downloadService.selectedVariant
   }
 
-  private var hasAnyDownloadedModel: Bool {
-    ModelVariant.allCases.contains { self.downloadService.isDownloaded($0) }
-  }
-
   private var filteredAndSortedVariants: [ModelVariant] {
     let variants =
       if let language = self.selectedLanguageFilter {
@@ -91,20 +83,6 @@ struct ModelsView: View, Equatable {
       }
       .animation(.easeInOut(duration: 0.35), value: variants)
     }
-  }
-
-  private var noModelBanner: some View {
-    HStack(spacing: 10) {
-      Image(systemName: "arrow.down.circle")
-        .font(.title3)
-        .foregroundStyle(.orange)
-      Text("Download a model to start voice input")
-        .font(.subheadline.weight(.medium))
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(12)
-    .background(Color.orange.opacity(0.1))
-    .clipShape(RoundedRectangle(cornerRadius: 10))
   }
 
   private var languageFilterButton: some View {

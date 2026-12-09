@@ -493,11 +493,6 @@ private struct SayboardRootView: View {
 
     guard !isRec else { return false }
 
-    guard !SharedSettings().isDictationLocked else {
-      NotificationCenter.default.post(name: .purchaseScreenRequested, object: nil)
-      return false
-    }
-
     self.permissionService.refreshMicrophoneState()
     guard self.permissionService.microphoneState == .granted else {
       NotificationCenter.default.post(name: .dictationFailedNoMic, object: nil)

@@ -11,7 +11,7 @@ struct OnboardingMicrophoneView: View {
       OnboardingHeader(
         title: "Microphone Access",
         subtitle: """
-          Altboard needs the microphone to turn your speech into text. \
+          BolaBoard needs the microphone to turn your speech into text. \
           Audio is processed only on this device and is never sent anywhere.
           """,
       )
