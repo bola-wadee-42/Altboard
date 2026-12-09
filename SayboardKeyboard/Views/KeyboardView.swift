@@ -141,6 +141,31 @@ enum SetupBlocker {
     case .micDenied: DeepLink.setupMicURL
     }
   }
+
+  /// Which blocker, if any, replaces the whole keyboard. A missing shared
+  /// channel is deliberately NOT one (1.25.2): SideStore's provisioning profile
+  /// grants no application-groups entitlement at all, so the channel cannot
+  /// exist under a SideStore install — and 1.25.1's full-screen blocker took
+  /// plain typing away with it, leaving him without his keyboard at all. The
+  /// missing channel now gates dictation only: this returns nil, the typing
+  /// keyboard renders, and the mic button shows the sharedChannelMissing
+  /// notice when tapped. The mic flag is also unreadable without the container,
+  /// so micDenied must not fire in that state either — it would lie.
+  static func fullScreenBlocker(
+    hasFullAccess: Bool,
+    hasSharedChannel: Bool,
+    isMicrophoneAuthorized: Bool,
+  ) -> SetupBlocker? {
+    if !hasFullAccess {
+      .fullAccessMissing
+    } else if !hasSharedChannel {
+      nil
+    } else if !isMicrophoneAuthorized {
+      .micDenied
+    } else {
+      nil
+    }
+  }
 }
 
 struct RectKeyStyle: ButtonStyle {
@@ -180,7 +205,31 @@ struct KeyboardView: View {
   @ObservedObject var keyboardState: KeyboardState
 
   var body: some View {
-    if let blocker = self.activeBlocker {
+    if self.keyboardState.showSharedChannelNotice {
+      // The mic was tapped while the shared channel is missing (1.25.2): show
+      // the honest notice, with Got It taking him straight back to typing.
+      VStack(spacing: 0) {
+        BlockerPrompt(blocker: .sharedChannelMissing)
+        Button {
+          self.keyboardState.showSharedChannelNotice = false
+        } label: {
+          Text("Got It")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 20.kbScaled)
+            .frame(minHeight: 40.kbScaled)
+            .background(.blue, in: Capsule())
+        }
+        .padding(.bottom, 8.kbScaled)
+        KeyboardBottomRow(
+          proxy: self.proxy,
+          metrics: KeyboardChromeMetrics(keyboardState: self.keyboardState),
+          keyboardState: self.keyboardState,
+        )
+      }
+      .onAppear { self.proxy.setStatusStripHeight(0) }
+      .environment(\.keyboardHapticsEnabled, self.keyboardState.keyboardHapticsEnabled)
+    } else if let blocker = self.activeBlocker {
       VStack(spacing: 0) {
         BlockerPrompt(blocker: blocker)
         KeyboardBottomRow(
@@ -244,16 +293,10 @@ struct KeyboardView: View {
   @Environment(\.openURL) private var openURL
 
   private var activeBlocker: SetupBlocker? {
-    if !self.keyboardState.hasFullAccess {
-      .fullAccessMissing
-    } else if !self.keyboardState.hasSharedChannel {
-      // Checked before the microphone: without the App Group container the keyboard
-      // cannot see the mic flag the app writes, so blaming the microphone would lie.
-      .sharedChannelMissing
-    } else if !self.keyboardState.isMicrophoneAuthorized {
-      .micDenied
-    } else {
-      nil
-    }
+    SetupBlocker.fullScreenBlocker(
+      hasFullAccess: self.keyboardState.hasFullAccess,
+      hasSharedChannel: self.keyboardState.hasSharedChannel,
+      isMicrophoneAuthorized: self.keyboardState.isMicrophoneAuthorized,
+    )
   }
 }

@@ -121,6 +121,18 @@ struct MicAnimatedButton: View {
 
   private func handleTap() {
     self.keyboardState.dismissMicHint()
+    if !self.keyboardState.hasSharedChannel {
+      // No App Group container: the app can never answer a dictation request,
+      // so don't start one (1.25.2). Show the honest notice instead; typing is
+      // unaffected. A live recording is still stopped first — it can't be
+      // running without the channel, but the stop path stays harmless.
+      if self.keyboardState.isRecording {
+        self.proxy.stopDictation()
+      } else {
+        self.keyboardState.showSharedChannelNotice = true
+      }
+      return
+    }
     if self.keyboardState.isRecording {
       self.proxy.stopDictation()
     } else if self.keyboardState.isSessionActive, SharedSettings().modelLoaded {

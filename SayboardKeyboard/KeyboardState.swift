@@ -16,6 +16,11 @@ final class KeyboardState: ObservableObject {
   /// group leaves this false, and the keyboard must say so honestly instead of
   /// blaming the microphone (whose flag it can no longer even read).
   @Published var hasSharedChannel = AppGroup.containerURL != nil
+  /// The shared-channel notice is showing in place of the keyboard (1.25.2). It
+  /// appears only when he taps the mic while the channel is missing — the
+  /// missing channel gates dictation, never typing — and Got It returns him to
+  /// the typing keyboard.
+  @Published var showSharedChannelNotice = false
   @Published var isMicrophoneAuthorized = false
   @Published var hasFullAccess = false
   @Published var useCustomSpaceBar = false
@@ -134,6 +139,11 @@ final class KeyboardState: ObservableObject {
     self.isModelLoading = self.settings.isModelLoading
     self.hasPreparedModelOnce = self.settings.hasPreparedModelOnce
     self.hasSharedChannel = AppGroup.containerURL != nil
+    if self.hasSharedChannel {
+      // The channel is back (e.g. he reinstalled through a signer that entitles
+      // the group): the notice has nothing left to warn about.
+      self.showSharedChannelNotice = false
+    }
     self.isMicrophoneAuthorized = self.settings.isMicrophoneAuthorized
     self.useCustomSpaceBar = self.settings.useCustomSpaceBar
     self.keyboardKind = self.settings.typingModeEnabled ? .typing : self.settings.keyboardKind
