@@ -5,22 +5,41 @@ import UIKit
 /// pasteboard needs Full Access, so the caller only offers this when it is granted.
 enum KeyboardClipboard {
 
+  /// Until 1.24.0 this ran the full capture on EVERY keyboard appearance: it
+  /// re-encoded whatever image sat on the pasteboard to PNG (megabytes, for a
+  /// screenshot) just to discover by hash that it was already saved, and it
+  /// decoded/re-encoded the whole history inside record() even when the copied
+  /// text had not changed — main-actor work, right in the keyboard's opening
+  /// animation. The pasteboard's changeCount now gates the capture: nothing is
+  /// read or recorded until the pasteboard actually changes. `force` is for the
+  /// panel's own pin/delete actions, which change the history, not the pasteboard.
   @MainActor
-  static func refresh(into state: KeyboardState) {
+  static func refresh(into state: KeyboardState, force: Bool = false) {
     if state.hasFullAccess {
       let pasteboard = UIPasteboard.general
-      if let text = pasteboard.string {
-        ClipboardHistory.record(text)
-      }
-      // Screenshots and copied photos land here too: a keyboard cannot watch the
-      // pasteboard in the background, so capture happens whenever the keyboard is
-      // opened or the clipboard button is tapped.
-      if pasteboard.hasImages, let image = pasteboard.image, let data = image.pngData() {
-        ClipboardHistory.recordImage(data: data)
+      if force || pasteboard.changeCount != state.lastClipboardChangeCount {
+        state.lastClipboardChangeCount = pasteboard.changeCount
+        if let text = pasteboard.string {
+          ClipboardHistory.record(text)
+        }
+        // Screenshots and copied photos land here too: a keyboard cannot watch the
+        // pasteboard in the background, so capture happens whenever the keyboard is
+        // opened or the clipboard button is tapped.
+        if pasteboard.hasImages, let image = pasteboard.image, let data = image.pngData() {
+          ClipboardHistory.recordImage(data: data)
+        }
       }
     }
-    state.clipboardItems = ClipboardHistory.items()
-    state.clipboardEntries = ClipboardHistory.entries()
+    // Reloading is one small JSON decode; publishing only on an actual change
+    // keeps it from re-rendering the whole layout on every appearance.
+    let entries = ClipboardHistory.entries()
+    if entries != state.clipboardEntries {
+      state.clipboardEntries = entries
+    }
+    let items = entries.compactMap { $0.kind == .text ? $0.text : nil }
+    if items != state.clipboardItems {
+      state.clipboardItems = items
+    }
   }
 
   @MainActor
