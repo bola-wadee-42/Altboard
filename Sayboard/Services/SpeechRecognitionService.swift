@@ -226,6 +226,15 @@ final class SpeechRecognitionService: ObservableObject {
     await self.appleService.loadModel(variant: variant)
   }
 
+  /// Frees the speech recogniser before the LLM loads: on a 3 GB phone the two must
+  /// never sit in memory together.
+  func unloadForLLMProcessing() async {
+    if self.isRecording {
+      await self.stopRecording()
+    }
+    await self.unloadAllEngines()
+  }
+
   func deactivateCompletely() async {
     await self.unloadAllEngines()
     self.session.endSession()
