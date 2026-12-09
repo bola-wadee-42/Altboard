@@ -139,4 +139,10 @@ Applied where no value was ever stored (fresh state / never toggled):
 
 ## Release record
 
-(filled at the end)
+- **Tests**: CI run 48350305295 (test.yml, branch `fix-1.25.1`) — **343 tests in 43 suites, all passed**. Baseline math: 347 (1.25.0) − 8 tests in the deleted ModelEntryDiskReserveTests suite + 4 new AppGroupProfileTests = 343. Two earlier runs failed and were fixed: run 48345940189 (two missed `syncDictationLock()` call sites in KeyboardViewController — compile error) and run 48346476503 (one stale test expectation, "Update Altboard…" → "Update BolaBoard…", a direct consequence of the item-1 rename).
+- **Build**: CI run 48352829240 (build-ipa.yml) — success.
+- **IPA verification** (CI artifact, unzipped and inspected): app `app.sayboard` **1.25.1 (37)**; keyboard appex `app.sayboard.keyboard` **1.25.1 (37)** and present under PlugIns; `arabic-words.txt` present in both the app and the appex; **no llama framework** anywhere in the bundle; app icon byte-identical to 1.25.0 (AppIcon60x60@2x.png MD5 `206612fe316af2f30044d688f00c3a6a` in both IPAs).
+- **Release**: https://github.com/bola-wadee-42/Altboard/releases/tag/sayboard-ipa-15 — tag `sayboard-ipa-15` on branch `fix-1.25.1`, title "BolaBoard 1.25.1 (sayboard-ipa-15)", IPA attached.
+- **IPA**: 9,892,041 bytes, SHA-256 `10f8ba4d19e102617713cc342732ba682e46388221501a16b5e5b78b71198fb1`. The published asset was downloaded back and its SHA-256 matches the CI artifact exactly.
+- **Not merged into main** (per brief). Branch `fix-1.25.1` is the release branch.
+- **Still to verify on the phone** (cannot be checked from CI): install via SideStore with Keep App Extensions, open the app once, Copy Diagnostics should show a non-nil `container=` and the new `profileGroups=` list; dictation end-to-end. If the container is still nil, the new "Shared Channel Missing" blocker/banner will say so plainly.
