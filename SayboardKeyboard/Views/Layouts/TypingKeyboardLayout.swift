@@ -9,6 +9,16 @@ import UIKit
 /// and no bottom emoji/comma key — emoji lives in one place only, the toolbar button and the
 /// strip above it. There is deliberately no GIF button anywhere — he said he does not want one.
 ///
+/// 1.24.0: the toolbar keeps only three things — a tools (grid) button, the dictation mic
+/// and delete. Everything else (emoji, clipboard, snippets, scan, settings, and the new
+/// in-keyboard size control) lives in a tools panel the grid button opens, because Bola
+/// said there were too many buttons in his face. The Qwen/✨ button is gone with the LLM
+/// stack itself. Every row now shares ONE horizontal edge inset, applied once to the
+/// whole column: in 1.23.0 the old toolbar's fixed buttons summed to 380 pt on a 375 pt
+/// phone and clipped at both ends, while the bottom row used no inset at all and its
+/// edge keys sat flush against the screen — together that read as the whole keyboard
+/// being shifted sideways.
+///
 /// While dictating, the whole keyboard gives way to a recording panel with only three things:
 /// a level meter, a big ✓ that stops and inserts, and an ✗ that discards. No transcribed text
 /// and no status sentence is ever drawn inside the keyboard.
@@ -24,24 +34,28 @@ struct TypingKeyboardLayout: View {
         if self.keyboardState.isRecording || self.keyboardState.isProcessing {
           self.recordingPanel
         } else {
+          // One inset for every row, applied once here. Rows lay out against
+          // contentWidth so their key math matches the padded reality exactly.
+          let contentWidth = geo.size.width - 2 * Self.edgeInset
           VStack(spacing: Self.spacing) {
-            self.emojiStrip(width: geo.size.width)
-            self.toolbar(width: geo.size.width)
+            self.emojiStrip
+            self.toolbar
             if self.keyboardState.showClipboardHistory {
-              self.clipboardPanel(width: geo.size.width)
-            } else if self.keyboardState.showLLMActions {
-              self.llmPanel(width: geo.size.width)
+              self.clipboardPanel
+            } else if self.keyboardState.showToolsPanel {
+              self.toolsPanel
             } else if self.keyboardState.showEmojiPanel {
-              self.emojiPanel(width: geo.size.width)
+              self.emojiPanel
             } else if self.keyboardState.showSnippetPanel {
-              self.snippetPanel(width: geo.size.width)
+              self.snippetPanel
             } else {
-              self.numberRow(width: geo.size.width)
-              self.letterRows(width: geo.size.width)
+              self.numberRow(width: contentWidth)
+              self.letterRows(width: contentWidth)
             }
-            self.bottomRow(width: geo.size.width)
+            self.bottomRow
           }
           .padding(.top, 6.kbScaled)
+          .padding(.horizontal, Self.edgeInset)
         }
       }
       .frame(maxHeight: .infinity, alignment: .top)
@@ -56,6 +70,8 @@ struct TypingKeyboardLayout: View {
 
   @State private var clipboardHint: String?
 
+  /// The single side inset every row shares (see the header comment).
+  private static var edgeInset: CGFloat { 3.kbScaled }
   private static var spacing: CGFloat { 6.kbScaled }
   private static var keyGap: CGFloat { 6.kbScaled }
   private static var stripHeight: CGFloat { 32.kbScaled }
@@ -77,7 +93,7 @@ struct TypingKeyboardLayout: View {
 
   private func keyWidth(count: Int, width: CGFloat) -> CGFloat {
     let gaps = CGFloat(max(count - 1, 0)) * Self.keyGap
-    return max((width - gaps - 2 * 3.kbScaled) / CGFloat(max(count, 1)), 20.kbScaled)
+    return max((width - gaps) / CGFloat(max(count, 1)), 20.kbScaled)
   }
 
   private func letterKey(_ letter: String, width: CGFloat) -> some View {
@@ -106,7 +122,7 @@ struct TypingKeyboardLayout: View {
   // MARK: - Emoji strip
 
   /// The emojis he reaches for, one tap away above the toolbar, as in the reference screenshot.
-  private func emojiStrip(width _: CGFloat) -> some View {
+  private var emojiStrip: some View {
     ScrollView(.horizontal, showsIndicators: false) {
       HStack(spacing: 2.kbScaled) {
         ForEach(KeyboardLayouts.frequentEmoji, id: \.self) { emoji in
@@ -120,17 +136,19 @@ struct TypingKeyboardLayout: View {
           .buttonStyle(.plain)
         }
       }
-      .padding(.horizontal, 3.kbScaled)
     }
     .frame(height: Self.stripHeight)
   }
 
   // MARK: - Toolbar
 
-  private func toolbar(width _: CGFloat) -> some View {
+  /// Only three things stay in his face: the tools button, the mic (the app's primary
+  /// action) and delete. The 1.23.0 toolbar carried eight fixed-width buttons summing
+  /// to 380 pt on a 375 pt phone, so it clipped at both ends.
+  private var toolbar: some View {
     HStack(spacing: Self.keyGap) {
       KeyButton(
-        content: .systemImage("face.smiling"),
+        content: .systemImage("square.grid.2x2"),
         fixedWidth: 40.kbScaled,
         fillOnPress: true,
         firesHaptic: false,
@@ -138,77 +156,7 @@ struct TypingKeyboardLayout: View {
         pressedFillColor: self.keyPressedFill,
         keyHeight: Self.toolbarHeight,
       ) {
-        self.toggleEmojiPanel()
-      }
-      if self.keyboardState.hasFullAccess {
-        KeyButton(
-          content: .systemImage("doc.on.clipboard"),
-          fixedWidth: 40.kbScaled,
-          fillOnPress: true,
-          firesHaptic: false,
-          fillColor: self.functionFill,
-          pressedFillColor: self.keyPressedFill,
-          keyHeight: Self.toolbarHeight,
-        ) {
-          KeyboardClipboard.refresh(into: self.keyboardState)
-          self.keyboardState.showLLMActions = false
-          self.keyboardState.showEmojiPanel = false
-          self.keyboardState.showSnippetPanel = false
-          self.keyboardState.showLLMActions = false
-          self.keyboardState.showClipboardHistory.toggle()
-        }
-      }
-      KeyButton(
-        content: .systemImage("text.bubble"),
-        fixedWidth: 40.kbScaled,
-        fillOnPress: true,
-        firesHaptic: false,
-        fillColor: self.functionFill,
-        pressedFillColor: self.keyPressedFill,
-        keyHeight: Self.toolbarHeight,
-      ) {
-        self.toggleSnippetPanel()
-      }
-      KeyButton(
-        content: .systemImage("text.viewfinder"),
-        fixedWidth: 40.kbScaled,
-        fillOnPress: true,
-        firesHaptic: false,
-        fillColor: self.functionFill,
-        pressedFillColor: self.keyPressedFill,
-        keyHeight: Self.toolbarHeight,
-      ) {
-        // A keyboard extension has no camera, so scanning routes through the app —
-        // exactly like dictation does. The app opens on its Scan Text screen and the
-        // recognised text comes back through the same bridge dictation uses.
-        if let url = DeepLink.scanURL { self.proxy.openURL(url) }
-      }
-      if self.keyboardState.llmEnabled, self.keyboardState.hasUsableLLMModel {
-        KeyButton(
-          content: .systemImage("sparkles"),
-          fixedWidth: 40.kbScaled,
-          fillOnPress: true,
-          firesHaptic: false,
-          fillColor: self.functionFill,
-          pressedFillColor: self.keyPressedFill,
-          keyHeight: Self.toolbarHeight,
-        ) {
-          self.keyboardState.showEmojiPanel = false
-          self.keyboardState.showSnippetPanel = false
-          self.keyboardState.showClipboardHistory = false
-          self.keyboardState.showLLMActions.toggle()
-        }
-      }
-      KeyButton(
-        content: .systemImage("gearshape"),
-        fixedWidth: 40.kbScaled,
-        fillOnPress: true,
-        firesHaptic: false,
-        fillColor: self.functionFill,
-        pressedFillColor: self.keyPressedFill,
-        keyHeight: Self.toolbarHeight,
-      ) {
-        if let url = DeepLink.settingsURL { self.proxy.openURL(url) }
+        self.toggleToolsPanel()
       }
       Spacer(minLength: 0)
       self.micKey
@@ -237,22 +185,145 @@ struct TypingKeyboardLayout: View {
     )
   }
 
-  private func toggleEmojiPanel() {
-    self.keyboardState.showEmojiPanel.toggle()
-    if self.keyboardState.showEmojiPanel {
-      self.keyboardState.showSnippetPanel = false
-      self.keyboardState.showClipboardHistory = false
-      self.keyboardState.showLLMActions = false
+  // MARK: - Panel switching
+
+  private func closeAllPanels() {
+    self.keyboardState.showToolsPanel = false
+    self.keyboardState.showEmojiPanel = false
+    self.keyboardState.showSnippetPanel = false
+    self.keyboardState.showClipboardHistory = false
+  }
+
+  private func toggleToolsPanel() {
+    let willShow = !self.keyboardState.showToolsPanel
+    self.closeAllPanels()
+    self.keyboardState.showToolsPanel = willShow
+  }
+
+  /// Choosing a destination in the tools grid swaps the tools panel for that panel,
+  /// exactly where the tools panel was — the keyboard never changes height.
+  private func openFromTools(_ panel: Panel) {
+    self.closeAllPanels()
+    switch panel {
+    case .emoji: self.keyboardState.showEmojiPanel = true
+    case .snippets: self.keyboardState.showSnippetPanel = true
+    case .clipboard:
+      KeyboardClipboard.refresh(into: self.keyboardState)
+      self.keyboardState.showClipboardHistory = true
     }
   }
 
-  private func toggleSnippetPanel() {
-    self.keyboardState.showSnippetPanel.toggle()
-    if self.keyboardState.showSnippetPanel {
-      self.keyboardState.showEmojiPanel = false
-      self.keyboardState.showClipboardHistory = false
-      self.keyboardState.showLLMActions = false
+  private enum Panel {
+    case emoji
+    case snippets
+    case clipboard
+  }
+
+  // MARK: - Tools panel
+
+  /// Everything the old toolbar exposed, behind the one grid button — same key
+  /// styling, same panel space as the emoji/snippets panels. The size tile cycles
+  /// the same presets the app's Settings → Keyboard picker writes (Compact 0.85 →
+  /// Standard 1.0 → Large 1.15 → Extra Large 1.3), through the same App Group
+  /// setting, and re-applies the height immediately.
+  private var toolsPanel: some View {
+    LazyVGrid(
+      columns: Array(repeating: GridItem(.flexible(), spacing: Self.keyGap), count: 3),
+      spacing: Self.keyGap,
+    ) {
+      self.toolTile(icon: "face.smiling", label: "Emoji") {
+        self.openFromTools(.emoji)
+      }
+      if self.keyboardState.hasFullAccess {
+        self.toolTile(icon: "doc.on.clipboard", label: "Clipboard") {
+          self.openFromTools(.clipboard)
+        }
+      }
+      self.toolTile(icon: "text.bubble", label: "Snippets") {
+        self.openFromTools(.snippets)
+      }
+      self.toolTile(icon: "text.viewfinder", label: "Scan Text") {
+        self.closeAllPanels()
+        // A keyboard extension has no camera, so scanning routes through the app —
+        // exactly like dictation does. The app opens on its Scan Text screen and the
+        // recognised text comes back through the same bridge dictation uses.
+        if let url = DeepLink.scanURL { self.proxy.openURL(url) }
+      }
+      self.toolTile(icon: "gearshape", label: "Settings") {
+        self.closeAllPanels()
+        if let url = DeepLink.settingsURL { self.proxy.openURL(url) }
+      }
+      self.toolTile(
+        icon: "arrow.up.left.and.arrow.down.right",
+        label: "Size",
+        detail: Self.sizePresetName(for: self.keyboardState.keyboardSizeScale),
+      ) {
+        self.cycleKeyboardSize()
+      }
     }
+    .frame(height: Self.panelHeight, alignment: .top)
+  }
+
+  private func toolTile(
+    icon: String,
+    label: String,
+    detail: String? = nil,
+    action: @escaping () -> Void,
+  ) -> some View {
+    Button(action: action) {
+      VStack(spacing: 4.kbScaled) {
+        Image(systemName: icon)
+          .font(.system(size: 21.kbScaled))
+        Text(label)
+          .font(.system(size: 12.kbScaled, weight: .medium))
+          .lineLimit(1)
+        if let detail {
+          Text(detail)
+            .font(.system(size: 11.kbScaled))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+        }
+      }
+      .foregroundStyle(.primary)
+      .frame(maxWidth: .infinity)
+      .frame(height: (Self.panelHeight - Self.keyGap) / 2)
+      .background {
+        RoundedRectangle(cornerRadius: 10.kbScaled, style: .continuous)
+          .fill(self.keyFill)
+      }
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+  }
+
+  // MARK: - Keyboard size control
+
+  /// The same presets, in the same order, as the app's Settings → Keyboard picker.
+  private static let sizePresets: [(scale: Double, name: String)] = [
+    (0.85, "Compact"),
+    (1.0, "Standard"),
+    (1.15, "Large"),
+    (1.3, "Extra Large"),
+  ]
+
+  private static func sizePresetName(for scale: Double) -> String {
+    Self.sizePresets.first { abs($0.scale - scale) < 0.01 }?.name ?? "Standard"
+  }
+
+  private func cycleKeyboardSize() {
+    let current = Self.sizePresets.firstIndex {
+      abs($0.scale - self.keyboardState.keyboardSizeScale) < 0.01
+    } ?? 1
+    let next = Self.sizePresets[(current + 1) % Self.sizePresets.count]
+    // Same App Group setting the app-side picker writes, so the two stay in sync.
+    let settings = SharedSettings()
+    settings.keyboardSizeScale = next.scale
+    settings.synchronize()
+    KeyboardMetrics.refreshScale()
+    // Publishing the new scale re-renders the layout at the new size; the proxy
+    // call re-applies the view controller's height constraint to match, live.
+    self.keyboardState.keyboardSizeScale = next.scale
+    self.proxy.keyboardSizeChanged()
   }
 
   // MARK: - Key rows
@@ -286,11 +357,10 @@ struct TypingKeyboardLayout: View {
         let showsShift = isLast && self.language == .english && !self.keyboardState.typingPunctuation
         // Only the last row carries extra keys (shift/delete). Earlier rows must NOT
         // reserve that width: in 1.22.0 they did, and the reserved-but-empty space is
-        // exactly the blank gap Bola saw beside the first row. Rows now stretch the
-        // full width, edge to edge like Gboard.
+        // exactly the blank gap Bola saw beside the first row.
         let extrasWidth = isLast ? (showsShift ? 44.kbScaled + Self.keyGap : 0) + 44.kbScaled + Self.keyGap : 0
         let keyW = max(
-          (width - extrasWidth - CGFloat(row.count - 1) * Self.keyGap - 6.kbScaled) / CGFloat(max(row.count, 1)),
+          (width - extrasWidth - CGFloat(row.count - 1) * Self.keyGap) / CGFloat(max(row.count, 1)),
           20.kbScaled,
         )
         HStack(spacing: Self.keyGap) {
@@ -331,7 +401,7 @@ struct TypingKeyboardLayout: View {
 
   // MARK: - Panels
 
-  private func emojiPanel(width _: CGFloat) -> some View {
+  private var emojiPanel: some View {
     ScrollView {
       LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Self.keyGap), count: 8), spacing: Self.keyGap) {
         ForEach(KeyboardLayouts.emoji, id: \.self) { emoji in
@@ -346,20 +416,13 @@ struct TypingKeyboardLayout: View {
           .buttonStyle(.plain)
         }
       }
-      .padding(.horizontal, 3.kbScaled)
     }
     .frame(height: Self.panelHeight)
   }
 
-  private var snippets: [Snippet] {
-    let settings = SharedSettings()
-    settings.synchronize()
-    return settings.snippets.filter(\.isEnabled)
-  }
-
-  private func snippetPanel(width _: CGFloat) -> some View {
+  private var snippetPanel: some View {
     Group {
-      if self.snippets.isEmpty {
+      if self.keyboardState.snippets.isEmpty {
         VStack(spacing: 6.kbScaled) {
           Image(systemName: "text.bubble")
             .font(.system(size: 22.kbScaled))
@@ -374,7 +437,7 @@ struct TypingKeyboardLayout: View {
       } else {
         ScrollView {
           LazyVStack(spacing: Self.keyGap) {
-            ForEach(self.snippets) { snippet in
+            ForEach(self.keyboardState.snippets) { snippet in
               Button {
                 self.keyboardState.showSnippetPanel = false
                 self.proxy.insertText(snippet.replacement)
@@ -402,63 +465,9 @@ struct TypingKeyboardLayout: View {
               .buttonStyle(.plain)
             }
           }
-          .padding(.horizontal, 3.kbScaled)
         }
       }
     }
-    .frame(height: Self.panelHeight)
-  }
-
-
-  // MARK: - LLM panel
-
-  /// The Qwen trial surface: actions for the text before the cursor, plus undo/redo of the
-  /// last AI rewrite. Only reachable when he has downloaded Qwen 3 0.6B in the app and
-  /// turned AI Text Processing on — nothing here downloads or loads anything by itself.
-  private func llmPanel(width _: CGFloat) -> some View {
-    VStack(spacing: 10.kbScaled) {
-      if self.keyboardState.isLLMProcessing {
-        ProgressView()
-          .controlSize(.large)
-        Text("Qwen is working on your text…")
-          .font(.system(size: 13.kbScaled))
-          .foregroundStyle(.secondary)
-      } else {
-        LLMActionBar(
-          onSelectAction: { action, promptId in
-            self.keyboardState.showLLMActions = false
-            self.proxy.requestLLMProcessing(action, promptId)
-          },
-          keyboardState: self.keyboardState,
-        )
-        if self.keyboardState.hasLLMHistory {
-          HStack(spacing: 24.kbScaled) {
-            Button {
-              self.proxy.undoLLM()
-            } label: {
-              Image(systemName: "arrow.uturn.backward")
-                .font(.system(size: 17.kbScaled))
-            }
-            .disabled(!self.keyboardState.canUndoLLM)
-            Button {
-              self.proxy.redoLLM()
-            } label: {
-              Image(systemName: "arrow.uturn.forward")
-                .font(.system(size: 17.kbScaled))
-            }
-            .disabled(!self.keyboardState.canRedoLLM)
-          }
-          .buttonStyle(.plain)
-        }
-        if let error = self.keyboardState.llmError {
-          Text(error.message)
-            .font(.system(size: 13.kbScaled))
-            .foregroundStyle(.secondary)
-        }
-      }
-      Spacer(minLength: 0)
-    }
-    .padding(.top, 8.kbScaled)
     .frame(height: Self.panelHeight)
   }
 
@@ -468,7 +477,7 @@ struct TypingKeyboardLayout: View {
   /// Pinned items (📌) stay forever; unpinned history trims itself at 50. Tapping a text
   /// item types it; tapping an image puts it back on the system clipboard — a keyboard
   /// cannot insert an image into a text field — and says so.
-  private func clipboardPanel(width _: CGFloat) -> some View {
+  private var clipboardPanel: some View {
     Group {
       if self.keyboardState.clipboardEntries.isEmpty {
         VStack(spacing: 6.kbScaled) {
@@ -496,7 +505,6 @@ struct TypingKeyboardLayout: View {
                 self.clipboardRow(item)
               }
             }
-            .padding(.horizontal, 3.kbScaled)
           }
         }
       }
@@ -539,7 +547,7 @@ struct TypingKeyboardLayout: View {
 
       Button {
         ClipboardHistory.setPinned(!item.isPinned, id: item.id)
-        KeyboardClipboard.refresh(into: self.keyboardState)
+        KeyboardClipboard.refresh(into: self.keyboardState, force: true)
       } label: {
         Image(systemName: item.isPinned ? "pin.fill" : "pin")
           .font(.system(size: 15.kbScaled))
@@ -550,7 +558,7 @@ struct TypingKeyboardLayout: View {
 
       Button {
         ClipboardHistory.delete(id: item.id)
-        KeyboardClipboard.refresh(into: self.keyboardState)
+        KeyboardClipboard.refresh(into: self.keyboardState, force: true)
       } label: {
         Image(systemName: "trash")
           .font(.system(size: 15.kbScaled))
@@ -583,7 +591,7 @@ struct TypingKeyboardLayout: View {
 
   // MARK: - Bottom row
 
-  private func bottomRow(width _: CGFloat) -> some View {
+  private var bottomRow: some View {
     HStack(spacing: Self.keyGap) {
       KeyButton(
         content: .symbol(

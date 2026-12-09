@@ -46,8 +46,21 @@ final class KeyboardState: ObservableObject {
   @Published var typingPunctuation = false
   @Published var showEmojiPanel = false
   @Published var showSnippetPanel = false
+  @Published var showToolsPanel = false
+  /// The current keyboard size choice, mirrored from the App Group setting so the
+  /// in-keyboard size control can show it — and so changing it re-renders the
+  /// layout at the new scale.
+  @Published var keyboardSizeScale: Double = 1.0
+  /// Snippets are loaded once per appearance (in refresh()), not re-read from
+  /// UserDefaults on every render the way the layout used to do.
+  @Published var snippets = [Snippet]()
   @Published var isDictationLocked = false
   @Published var showsMicHint = false
+
+  /// Last pasteboard changeCount the clipboard capture processed (see
+  /// KeyboardClipboard.refresh) — deliberately not @Published: it must never
+  /// trigger a render by itself.
+  var lastClipboardChangeCount: Int?
 
   var onStaleLevelDetected: (() -> Void)?
 
@@ -122,6 +135,8 @@ final class KeyboardState: ObservableObject {
     self.showGlobeKey = self.settings.showGlobeKey
     self.needsInputModeSwitchKey = self.settings.needsInputModeSwitchKey
     self.keyboardHapticsEnabled = self.settings.keyboardHapticsEnabled
+    self.keyboardSizeScale = self.settings.keyboardSizeScale
+    self.snippets = self.settings.snippets.filter(\.isEnabled)
     self.syncDictationLock()
     self.checkDiskSpace()
     let _ = self.displayLink != nil
