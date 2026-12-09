@@ -47,6 +47,26 @@ final class KeyboardState: ObservableObject {
   @Published var showEmojiPanel = false
   @Published var showSnippetPanel = false
   @Published var showToolsPanel = false
+  /// Typing suggestions (1.25.0): the word currently being typed and the bar's
+  /// items for it (up to three, possibly including the word itself as the
+  /// "keep my word" entry). Written only from key handlers, never during a
+  /// render, and only when they actually change.
+  @Published var currentWord = ""
+  @Published var currentSuggestions: [String] = []
+  /// The typing suggestion engine: bundled Arabic dictionary + his learned
+  /// words + iOS's text checker for English. Typing only — dictation inserts
+  /// never pass through it.
+  let suggestionEngine = SuggestionEngine(
+    arabic: .arabic,
+    learned: LearnedWords(),
+    englishProvider: TextCheckerWordProvider(),
+  )
+  /// The app-Settings switches for the typing features, mirrored in refresh().
+  var autocorrectEnabled = true
+  var suggestionBarEnabled = true
+  /// The last autocorrection applied, for backspace-to-undo: verified against
+  /// the document context before it is honoured, so a stale record is harmless.
+  var pendingAutocorrect: (original: String, replacement: String, separator: String)?
   /// The current keyboard size choice, mirrored from the App Group setting so the
   /// in-keyboard size control can show it — and so changing it re-renders the
   /// layout at the new scale.
@@ -136,6 +156,9 @@ final class KeyboardState: ObservableObject {
     self.needsInputModeSwitchKey = self.settings.needsInputModeSwitchKey
     self.keyboardHapticsEnabled = self.settings.keyboardHapticsEnabled
     self.keyboardSizeScale = self.settings.keyboardSizeScale
+    self.autocorrectEnabled = self.settings.autocorrectEnabled
+    self.suggestionBarEnabled = self.settings.suggestionBarEnabled
+    self.suggestionEngine.warmUp()
     self.snippets = self.settings.snippets.filter(\.isEnabled)
     self.syncDictationLock()
     self.checkDiskSpace()

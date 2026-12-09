@@ -27,6 +27,12 @@ struct KeyboardSettingsView: View {
         Text("Double tapping the space bar will insert a period followed by a space.")
       }
       Section {
+        Toggle("Suggestions", isOn: self.$suggestionBarEnabled)
+        Toggle("Autocorrect", isOn: self.$autocorrectEnabled)
+      } footer: {
+        Text("While typing, a bar above the keyboard suggests words — Arabic from a built-in dictionary plus your own learned words, English from the system checker. Autocorrect replaces a mistyped word with the one clear correction when you type a space; words you use often are learned and never corrected. Dictation is never changed.")
+      }
+      Section {
         Picker("Keyboard Size", selection: self.$keyboardSizeScale) {
           Text("Compact").tag(0.85)
           Text("Standard").tag(1.0)
@@ -49,6 +55,10 @@ struct KeyboardSettingsView: View {
   private var needsInputModeSwitchKey = true
   @AppStorage(SharedKey.periodShortcutEnabled, store: UserDefaults(suiteName: AppGroup.identifier))
   private var periodShortcutEnabled = true
+  @AppStorage(SharedKey.autocorrectEnabled, store: UserDefaults(suiteName: AppGroup.identifier))
+  private var autocorrectEnabled = true
+  @AppStorage(SharedKey.suggestionBarEnabled, store: UserDefaults(suiteName: AppGroup.identifier))
+  private var suggestionBarEnabled = true
   @AppStorage(SharedKey.keyboardSizeScale, store: UserDefaults(suiteName: AppGroup.identifier))
   private var keyboardSizeScale = 1.0
 }

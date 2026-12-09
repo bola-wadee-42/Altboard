@@ -146,6 +146,9 @@ enum SharedKey {
   static let dictationTrace = "dictationTrace"
   static let typingLanguage = "typingLanguage"
   static let typingModeEnabled = "typingModeEnabled"
+  static let autocorrectEnabled = "autocorrectEnabled"
+  static let suggestionBarEnabled = "suggestionBarEnabled"
+  static let learnedWords = "learnedWords"
   static let modelLoaded = "modelLoaded"
 }
 

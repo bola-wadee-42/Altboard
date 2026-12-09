@@ -52,7 +52,7 @@ struct TypingKeyboardLayout: View {
   private func typingColumn(width: CGFloat) -> some View {
     let contentWidth = width - 2 * Self.edgeInset
     return VStack(spacing: Self.spacing) {
-      self.emojiStrip
+      self.stripArea
       self.toolbar
       if self.keyboardState.showClipboardHistory {
         self.clipboardPanel
@@ -110,17 +110,88 @@ struct TypingKeyboardLayout: View {
       pressedFillColor: self.keyPressedFill,
       keyHeight: Self.rowHeight,
     ) {
-      self.proxy.insertText(self.display(letter))
+      self.typeKey(self.display(letter))
     }
     .onLongPressGesture(minimumDuration: 0.4) {
       // Gboard-style variants: ئ hides under ي and لا under ل.
-      if let variant { self.proxy.insertText(variant) }
+      if let variant {
+        self.proxy.insertText(variant)
+        self.refreshSuggestions()
+      }
     }
   }
+
+  /// One typed key (a letter, or a punctuation-page key). Sentence punctuation
+  /// ends the current word, so it goes through the word commit first — that is
+  /// the only door autocorrect and word learning ever walk through, and it is
+  /// only ever opened by typing, never by dictation.
+  private func typeKey(_ text: String) {
+    if text.count == 1, Self.wordEndingPunctuation.contains(text) {
+      self.commitCurrentWord(separator: text)
+      self.proxy.insertText(text)
+    } else {
+      self.proxy.insertText(text)
+    }
+    self.refreshSuggestions()
+  }
+
+  private static let wordEndingPunctuation: Set<String> = [
+    ".", ",", "،", "؟", "?", "!", ":", "؛", ";",
+  ]
 
   private func display(_ letter: String) -> String {
     guard self.language == .english, self.keyboardState.isShifted else { return letter }
     return letter.uppercased()
+  }
+
+  // MARK: - Strip area: suggestions while typing, emoji otherwise
+
+  /// The strip above the toolbar is contextual (1.25.0): while he is in the
+  /// middle of a word it carries the suggestion bar; the rest of the time it
+  /// is the frequent-emoji strip it has always been. Same height either way,
+  /// so the keyboard never jumps.
+  @ViewBuilder
+  private var stripArea: some View {
+    if self.shouldShowSuggestions {
+      self.suggestionBar
+    } else {
+      self.emojiStrip
+    }
+  }
+
+  private var shouldShowSuggestions: Bool {
+    self.keyboardState.suggestionBarEnabled
+      && !self.keyboardState.currentSuggestions.isEmpty
+      && !self.keyboardState.showToolsPanel
+      && !self.keyboardState.showEmojiPanel
+      && !self.keyboardState.showSnippetPanel
+      && !self.keyboardState.showClipboardHistory
+  }
+
+  private var suggestionBar: some View {
+    HStack(spacing: 0) {
+      ForEach(Array(self.keyboardState.currentSuggestions.enumerated()), id: \.offset) { index, item in
+        if index > 0 {
+          Divider()
+            .frame(height: 18.kbScaled)
+        }
+        Button {
+          self.tapSuggestion(item)
+        } label: {
+          Text(verbatim: item)
+            .font(.system(
+              size: 16.kbScaled,
+              weight: item == self.keyboardState.currentWord ? .regular : .semibold,
+            ))
+            .foregroundStyle(item == self.keyboardState.currentWord ? .secondary : .primary)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, height: Self.stripHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+      }
+    }
+    .frame(height: Self.stripHeight)
   }
 
   // MARK: - Emoji strip
@@ -132,6 +203,7 @@ struct TypingKeyboardLayout: View {
         ForEach(KeyboardLayouts.frequentEmoji, id: \.self) { emoji in
           Button {
             self.proxy.insertText(emoji)
+            self.refreshSuggestions()
           } label: {
             Text(verbatim: emoji)
               .font(.system(size: 22.kbScaled))
@@ -142,6 +214,94 @@ struct TypingKeyboardLayout: View {
       }
     }
     .frame(height: Self.stripHeight)
+  }
+
+  // MARK: - Suggestions & autocorrect plumbing
+
+  /// Recompute the bar for the word now in front of the caret. Called from key
+  /// handlers only (never from a view body), and writes state only when it
+  /// actually changed, so fast typing does not pay for redundant renders.
+  private func refreshSuggestions() {
+    let state = self.keyboardState
+    guard state.suggestionBarEnabled, !self.proxy.autocorrectSuppressed() else {
+      if !state.currentSuggestions.isEmpty { state.currentSuggestions = [] }
+      if !state.currentWord.isEmpty { state.currentWord = "" }
+      return
+    }
+    let word = SuggestionEngine.currentWord(in: self.proxy.textBeforeInput())
+    if state.currentWord != word { state.currentWord = word }
+    guard word.count >= 2 else {
+      if !state.currentSuggestions.isEmpty { state.currentSuggestions = [] }
+      return
+    }
+    var items = Array(state.suggestionEngine.suggestions(for: word).prefix(3))
+    // When the word is unknown and the bar is offering to change it, his own
+    // word sits in the bar too: tapping it keeps the word and teaches it.
+    if !items.isEmpty, !state.suggestionEngine.isKnown(word), !items.contains(word) {
+      if items.count >= 3 { items.removeLast() }
+      items.insert(word, at: min(1, items.count))
+    }
+    if state.currentSuggestions != items { state.currentSuggestions = items }
+  }
+
+  /// A word just ended (space, sentence punctuation, return). This is the one
+  /// moment autocorrect may act: replace the word with the single clear
+  /// correction, if there is one — and remember the swap so an immediate
+  /// backspace puts his own word back. Otherwise an unknown word is counted
+  /// toward his personal dictionary.
+  private func commitCurrentWord(separator: String) {
+    let state = self.keyboardState
+    let word = SuggestionEngine.currentWord(in: self.proxy.textBeforeInput())
+    guard word.count >= 2 else { return }
+    if
+      state.autocorrectEnabled,
+      !self.proxy.autocorrectSuppressed(),
+      let correction = state.suggestionEngine.autocorrect(for: word)
+    {
+      self.proxy.replaceTextBeforeInput(word.count, correction)
+      state.pendingAutocorrect = (original: word, replacement: correction, separator: separator)
+    } else if !state.suggestionEngine.isKnown(word) {
+      state.suggestionEngine.learned.recordUse(of: word)
+    }
+  }
+
+  private func tapSuggestion(_ item: String) {
+    let state = self.keyboardState
+    let word = state.currentWord
+    guard !word.isEmpty else { return }
+    if item == word {
+      // "Keep my word": teach it on the spot and move on.
+      state.suggestionEngine.learned.learnImmediately(word)
+      self.proxy.insertSpace()
+    } else {
+      self.proxy.replaceTextBeforeInput(word.count, item)
+      self.proxy.insertSpace()
+    }
+    state.pendingAutocorrect = nil
+    self.refreshSuggestions()
+  }
+
+  /// One delete, from a tap or one character-stage tick of a hold. A delete
+  /// that lands immediately after an autocorrection (verified against the
+  /// document itself) undoes the correction instead — and teaches the word,
+  /// so it is never "corrected" again.
+  private func handleDeleteCharacter() {
+    let state = self.keyboardState
+    if
+      let pending = state.pendingAutocorrect,
+      let context = self.proxy.textBeforeInput(),
+      context.hasSuffix(pending.replacement + pending.separator)
+    {
+      self.proxy.replaceTextBeforeInput(
+        pending.replacement.count + pending.separator.count,
+        pending.original,
+      )
+      state.suggestionEngine.learned.learnImmediately(pending.original)
+      state.pendingAutocorrect = nil
+    } else {
+      state.pendingAutocorrect = nil
+      self.proxy.deleteBackward()
+    }
   }
 
   // MARK: - Toolbar
@@ -164,16 +324,15 @@ struct TypingKeyboardLayout: View {
       }
       Spacer(minLength: 0)
       self.micKey
-      KeyButton(
-        content: .systemImage("delete.left"),
+      DeleteKeyButton(
         fixedWidth: 46.kbScaled,
-        fillOnPress: true,
         fillColor: self.functionFill,
         pressedFillColor: self.keyPressedFill,
         keyHeight: Self.toolbarHeight,
-      ) {
-        self.proxy.deleteBackward()
-      }
+        onDeleteCharacter: { self.handleDeleteCharacter() },
+        onDeleteWord: { self.proxy.deletePreviousWord() },
+        onPressEnded: { self.refreshSuggestions() },
+      )
     }
   }
 
@@ -361,6 +520,7 @@ struct TypingKeyboardLayout: View {
           keyHeight: Self.numberRowHeight,
         ) {
           self.proxy.insertText(key)
+          self.refreshSuggestions()
         }
       }
     }
@@ -389,16 +549,15 @@ struct TypingKeyboardLayout: View {
             self.letterKey(key, width: keyW)
           }
           if isLast {
-            KeyButton(
-              content: .systemImage("delete.left"),
+            DeleteKeyButton(
               fixedWidth: 44.kbScaled,
-              fillOnPress: true,
               fillColor: self.functionFill,
               pressedFillColor: self.keyPressedFill,
               keyHeight: Self.rowHeight,
-            ) {
-              self.proxy.deleteBackward()
-            }
+              onDeleteCharacter: { self.handleDeleteCharacter() },
+              onDeleteWord: { self.proxy.deletePreviousWord() },
+              onPressEnded: { self.refreshSuggestions() },
+            )
           }
         }
       }
@@ -427,6 +586,7 @@ struct TypingKeyboardLayout: View {
         ForEach(KeyboardLayouts.emoji, id: \.self) { emoji in
           Button {
             self.proxy.insertText(emoji)
+            self.refreshSuggestions()
           } label: {
             Text(verbatim: emoji)
               .font(.system(size: 24.kbScaled))
@@ -461,6 +621,7 @@ struct TypingKeyboardLayout: View {
               Button {
                 self.keyboardState.showSnippetPanel = false
                 self.proxy.insertText(snippet.replacement)
+                self.refreshSuggestions()
               } label: {
                 HStack(spacing: 10.kbScaled) {
                   VStack(alignment: .leading, spacing: 2.kbScaled) {
@@ -600,7 +761,10 @@ struct TypingKeyboardLayout: View {
     switch item.kind {
     case .text:
       self.keyboardState.showClipboardHistory = false
-      if let text = item.text { self.proxy.insertText(text) }
+      if let text = item.text {
+        self.proxy.insertText(text)
+        self.refreshSuggestions()
+      }
     case .image:
       if let data = ClipboardHistory.imageData(for: item), let image = UIImage(data: data) {
         UIPasteboard.general.image = image
@@ -632,7 +796,11 @@ struct TypingKeyboardLayout: View {
 
       SpaceBarKey(
         useCustomSpaceBar: false,
-        onSpace: { self.proxy.insertSpace() },
+        onSpace: {
+          self.commitCurrentWord(separator: " ")
+          self.proxy.insertSpace()
+          self.refreshSuggestions()
+        },
         onCursorMove: { self.proxy.adjustTextPosition($0) },
         languageLabel: self.language.spacebarLabel,
         onSwitchLanguage: {
@@ -652,7 +820,9 @@ struct TypingKeyboardLayout: View {
         pressedFillColor: self.keyPressedFill,
         keyHeight: Self.bottomRowHeight,
       ) {
+        self.commitCurrentWord(separator: ".")
         self.proxy.insertText(".")
+        self.refreshSuggestions()
       }
 
       self.returnKey
@@ -662,7 +832,9 @@ struct TypingKeyboardLayout: View {
   /// The big blue circular return key from the reference screenshot.
   private var returnKey: some View {
     Button {
+      self.commitCurrentWord(separator: "\n")
       self.proxy.insertText("\n")
+      self.refreshSuggestions()
     } label: {
       Image(systemName: "return")
         .font(.system(size: 20.kbScaled, weight: .semibold))

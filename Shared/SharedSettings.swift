@@ -210,6 +210,35 @@ struct SharedSettings {
     nonmutating set { defaults.set(newValue, forKey: SharedKey.periodShortcutEnabled) }
   }
 
+  /// Typing autocorrect (1.25.0): on unless he turns it off in the app's
+  /// Settings → Keyboard. The keyboard reads the same App Group value.
+  var autocorrectEnabled: Bool {
+    get { self.boolDefaultingTrue(SharedKey.autocorrectEnabled) }
+    nonmutating set { defaults.set(newValue, forKey: SharedKey.autocorrectEnabled) }
+  }
+
+  /// The typing suggestion bar: on unless he turns it off in the app's Settings.
+  var suggestionBarEnabled: Bool {
+    get { self.boolDefaultingTrue(SharedKey.suggestionBarEnabled) }
+    nonmutating set { defaults.set(newValue, forKey: SharedKey.suggestionBarEnabled) }
+  }
+
+  /// His personal dictionary: words he typed that are in no word list, with how
+  /// often he used them and the form he typed. See LearnedWords.
+  var learnedWordEntries: [String: LearnedWordEntry] {
+    get {
+      guard let data = defaults.data(forKey: SharedKey.learnedWords) else { return [:] }
+      return (try? JSONDecoder().decode([String: LearnedWordEntry].self, from: data)) ?? [:]
+    }
+    nonmutating set {
+      if newValue.isEmpty {
+        defaults.removeObject(forKey: SharedKey.learnedWords)
+      } else {
+        defaults.set(try? JSONEncoder().encode(newValue), forKey: SharedKey.learnedWords)
+      }
+    }
+  }
+
   var alsoCopyToClipboard: Bool {
     get { self.defaults.bool(forKey: SharedKey.alsoCopyToClipboard) }
     nonmutating set { defaults.set(newValue, forKey: SharedKey.alsoCopyToClipboard) }
