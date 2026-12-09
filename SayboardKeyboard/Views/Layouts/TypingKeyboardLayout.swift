@@ -34,28 +34,7 @@ struct TypingKeyboardLayout: View {
         if self.keyboardState.isRecording || self.keyboardState.isProcessing {
           self.recordingPanel
         } else {
-          // One inset for every row, applied once here. Rows lay out against
-          // contentWidth so their key math matches the padded reality exactly.
-          let contentWidth = geo.size.width - 2 * Self.edgeInset
-          VStack(spacing: Self.spacing) {
-            self.emojiStrip
-            self.toolbar
-            if self.keyboardState.showClipboardHistory {
-              self.clipboardPanel
-            } else if self.keyboardState.showToolsPanel {
-              self.toolsPanel
-            } else if self.keyboardState.showEmojiPanel {
-              self.emojiPanel
-            } else if self.keyboardState.showSnippetPanel {
-              self.snippetPanel
-            } else {
-              self.numberRow(width: contentWidth)
-              self.letterRows(width: contentWidth)
-            }
-            self.bottomRow
-          }
-          .padding(.top, 6.kbScaled)
-          .padding(.horizontal, Self.edgeInset)
+          self.typingColumn(width: geo.size.width)
         }
       }
       .frame(maxHeight: .infinity, alignment: .top)
@@ -66,6 +45,31 @@ struct TypingKeyboardLayout: View {
         }
       }
     }
+  }
+
+  /// The typing column. One inset for every row, applied once here; rows lay out
+  /// against contentWidth so their key math matches the padded reality exactly.
+  private func typingColumn(width: CGFloat) -> some View {
+    let contentWidth = width - 2 * Self.edgeInset
+    return VStack(spacing: Self.spacing) {
+      self.emojiStrip
+      self.toolbar
+      if self.keyboardState.showClipboardHistory {
+        self.clipboardPanel
+      } else if self.keyboardState.showToolsPanel {
+        self.toolsPanel
+      } else if self.keyboardState.showEmojiPanel {
+        self.emojiPanel
+      } else if self.keyboardState.showSnippetPanel {
+        self.snippetPanel
+      } else {
+        self.numberRow(width: contentWidth)
+        self.letterRows(width: contentWidth)
+      }
+      self.bottomRow
+    }
+    .padding(.top, 6.kbScaled)
+    .padding(.horizontal, Self.edgeInset)
   }
 
   @State private var clipboardHint: String?
