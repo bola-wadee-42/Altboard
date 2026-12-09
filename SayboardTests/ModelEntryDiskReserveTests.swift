@@ -13,7 +13,7 @@ struct ModelEntryDiskReserveTests {
   func `the expanded size is optional in the wire format`() throws {
     let json = Data(
       """
-      {"url":"https://example.com/m.zip","sha256":"abc","sizeBytes":477316682,"engine":"parakeet"}
+      {"url":"https://example.com/m.zip","sha256":"abc","sizeBytes":477316682,"engine":"appleSpeech"}
       """.utf8
     )
     let entry = try JSONDecoder().decode(ModelEntry.self, from: json)
@@ -90,7 +90,7 @@ struct ModelEntryDiskReserveTests {
     let expanded = expandedBytes.map { ",\"expandedBytes\":\($0)" } ?? ""
     let json = Data(
       """
-      {"url":"https://example.com/m.zip","sha256":"abc","sizeBytes":\(sizeBytes)\(expanded),"engine":"parakeet"}
+      {"url":"https://example.com/m.zip","sha256":"abc","sizeBytes":\(sizeBytes)\(expanded),"engine":"appleSpeech"}
       """.utf8
     )
     return try JSONDecoder().decode(ModelEntry.self, from: json)
