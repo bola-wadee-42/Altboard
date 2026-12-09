@@ -29,6 +29,8 @@ struct TypingKeyboardLayout: View {
             self.toolbar(width: geo.size.width)
             if self.keyboardState.showClipboardHistory {
               self.clipboardPanel(width: geo.size.width)
+            } else if self.keyboardState.showLLMActions {
+              self.llmPanel(width: geo.size.width)
             } else if self.keyboardState.showEmojiPanel {
               self.emojiPanel(width: geo.size.width)
             } else if self.keyboardState.showSnippetPanel {
@@ -152,6 +154,7 @@ struct TypingKeyboardLayout: View {
           self.keyboardState.showLLMActions = false
           self.keyboardState.showEmojiPanel = false
           self.keyboardState.showSnippetPanel = false
+          self.keyboardState.showLLMActions = false
           self.keyboardState.showClipboardHistory.toggle()
         }
       }
@@ -179,6 +182,22 @@ struct TypingKeyboardLayout: View {
         // exactly like dictation does. The app opens on its Scan Text screen and the
         // recognised text comes back through the same bridge dictation uses.
         if let url = DeepLink.scanURL { self.proxy.openURL(url) }
+      }
+      if self.keyboardState.llmEnabled, self.keyboardState.hasUsableLLMModel {
+        KeyButton(
+          content: .systemImage("sparkles"),
+          fixedWidth: 40.kbScaled,
+          fillOnPress: true,
+          firesHaptic: false,
+          fillColor: self.functionFill,
+          pressedFillColor: self.keyPressedFill,
+          keyHeight: Self.toolbarHeight,
+        ) {
+          self.keyboardState.showEmojiPanel = false
+          self.keyboardState.showSnippetPanel = false
+          self.keyboardState.showClipboardHistory = false
+          self.keyboardState.showLLMActions.toggle()
+        }
       }
       KeyButton(
         content: .systemImage("gearshape"),
@@ -223,6 +242,7 @@ struct TypingKeyboardLayout: View {
     if self.keyboardState.showEmojiPanel {
       self.keyboardState.showSnippetPanel = false
       self.keyboardState.showClipboardHistory = false
+      self.keyboardState.showLLMActions = false
     }
   }
 
@@ -231,6 +251,7 @@ struct TypingKeyboardLayout: View {
     if self.keyboardState.showSnippetPanel {
       self.keyboardState.showEmojiPanel = false
       self.keyboardState.showClipboardHistory = false
+      self.keyboardState.showLLMActions = false
     }
   }
 
@@ -388,6 +409,58 @@ struct TypingKeyboardLayout: View {
     .frame(height: Self.panelHeight)
   }
 
+
+  // MARK: - LLM panel
+
+  /// The Qwen trial surface: actions for the text before the cursor, plus undo/redo of the
+  /// last AI rewrite. Only reachable when he has downloaded Qwen 3 0.6B in the app and
+  /// turned AI Text Processing on — nothing here downloads or loads anything by itself.
+  private func llmPanel(width _: CGFloat) -> some View {
+    VStack(spacing: 10.kbScaled) {
+      if self.keyboardState.isLLMProcessing {
+        ProgressView()
+          .controlSize(.large)
+        Text("Qwen is working on your text…")
+          .font(.system(size: 13.kbScaled))
+          .foregroundStyle(.secondary)
+      } else {
+        LLMActionBar(
+          onSelectAction: { action, promptId in
+            self.keyboardState.showLLMActions = false
+            self.proxy.requestLLMProcessing(action, promptId)
+          },
+          keyboardState: self.keyboardState,
+        )
+        if self.keyboardState.hasLLMHistory {
+          HStack(spacing: 24.kbScaled) {
+            Button {
+              self.proxy.undoLLM()
+            } label: {
+              Image(systemName: "arrow.uturn.backward")
+                .font(.system(size: 17.kbScaled))
+            }
+            .disabled(!self.keyboardState.canUndoLLM)
+            Button {
+              self.proxy.redoLLM()
+            } label: {
+              Image(systemName: "arrow.uturn.forward")
+                .font(.system(size: 17.kbScaled))
+            }
+            .disabled(!self.keyboardState.canRedoLLM)
+          }
+          .buttonStyle(.plain)
+        }
+        if let error = self.keyboardState.llmError {
+          Text(error.message)
+            .font(.system(size: 13.kbScaled))
+            .foregroundStyle(.secondary)
+        }
+      }
+      Spacer(minLength: 0)
+    }
+    .padding(.top, 8.kbScaled)
+    .frame(height: Self.panelHeight)
+  }
 
   // MARK: - Clipboard panel
 

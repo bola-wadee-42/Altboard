@@ -3,6 +3,7 @@ import UIKit
 
 enum ModelTab: String, CaseIterable {
   case speechRecognition
+  case textProcessing
 
   static let storageKey = "modelsTab"
 }
@@ -12,11 +13,24 @@ struct ModelsView: View, Equatable {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 16) {
-        if !self.hasAnyDownloadedModel {
-          self.noModelBanner
+        Picker(selection: self.$selectedTab) {
+          Text("Speech Recognition").tag(ModelTab.speechRecognition)
+          Text("Text Processing").tag(ModelTab.textProcessing)
+        } label: {
+          Text("Model Type")
         }
+        .pickerStyle(.segmented)
 
-        self.sttContent
+        switch self.selectedTab {
+        case .speechRecognition:
+          if !self.hasAnyDownloadedModel {
+            self.noModelBanner
+          }
+          self.sttContent
+
+        case .textProcessing:
+          LLMModelsSection()
+        }
       }
       .padding()
       .animation(.easeInOut(duration: 0.25), value: self.selectedTab)
@@ -52,6 +66,7 @@ struct ModelsView: View, Equatable {
   }
 
   @EnvironmentObject private var downloadService: ModelDownloadService
+  @EnvironmentObject private var llmDownloadService: LLMDownloadService
   @SceneStorage(ModelTab.storageKey) private var selectedTab = ModelTab.speechRecognition
   @State private var selectedVariant: ModelVariant?
   @State private var selectedLanguageFilter: String?

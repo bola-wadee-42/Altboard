@@ -30,6 +30,12 @@ struct TextOutputSection: View {
         Text("Scan Text from a Photo")
       }
 
+      NavigationLink {
+        LLMSettingsView()
+      } label: {
+        Text("AI Text Processing")
+      }
+
       Toggle("Auto-Copy to Clipboard", isOn: self.$alsoCopyToClipboard)
     } header: {
       Text("Text")

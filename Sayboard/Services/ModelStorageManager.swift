@@ -13,16 +13,8 @@ enum ModelStorageManager {
   }
 
   static func isDownloaded(_ variant: ModelVariant) -> Bool {
-    let dir = self.directory(for: variant)
-    switch variant.engine {
-    case .whisperKit, .parakeet:
-      return self.containsMLModel(at: dir)
-    case .moonshine:
-      return self.containsONNXModel(at: dir)
-    case .appleSpeech:
-      // Nothing on disk: iOS owns the model.
-      return true
-    }
+    // Apple Speech is the only speech model: nothing on disk, iOS owns it, always present.
+    true
   }
 
   static func delete(_ variant: ModelVariant) throws {
@@ -269,37 +261,4 @@ enum ModelStorageManager {
     return total
   }
 
-  private static func containsONNXModel(at url: URL) -> Bool {
-    guard FileManager.default.fileExists(atPath: url.path) else { return false }
-    guard
-      let enumerator = FileManager.default.enumerator(
-        at: url,
-        includingPropertiesForKeys: [.isDirectoryKey],
-        options: [],
-      )
-    else {
-      return false
-    }
-    for case let fileURL as URL in enumerator where fileURL.pathExtension == "ort" {
-      return true
-    }
-    return false
-  }
-
-  private static func containsMLModel(at url: URL) -> Bool {
-    guard FileManager.default.fileExists(atPath: url.path) else { return false }
-    guard
-      let enumerator = FileManager.default.enumerator(
-        at: url,
-        includingPropertiesForKeys: [.isDirectoryKey],
-        options: [],
-      )
-    else {
-      return false
-    }
-    for case let fileURL as URL in enumerator where fileURL.pathExtension == "mlmodelc" {
-      return true
-    }
-    return false
-  }
 }

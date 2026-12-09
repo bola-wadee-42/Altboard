@@ -35,6 +35,9 @@ settings:
 # Pinned, not floored: `from:` lets a fresh checkout resolve above the version the code was
 # written against, so an older commit stops building -- an older commit declared a package
 # version loosely and picked up a newer one whose API was different. Upgrades stay a deliberate edit here.
+localPackages:
+  - Packages/LlamaCpp
+
 packages:
   DSWaveformImage:
     url: https://github.com/dmrschmidt/DSWaveformImage.git
@@ -61,6 +64,8 @@ targets:
       - package: DSWaveformImage
         product: DSWaveformImageViews
       - package: ZIPFoundation
+      - package: LlamaCpp
+        product: llama
     postCompileScripts:
       - script: |
           export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"

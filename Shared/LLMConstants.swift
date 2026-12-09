@@ -46,6 +46,14 @@ enum LLMModelVariant: String, CaseIterable, Identifiable, Codable, Sendable {
   case qwen3Small = "qwen3-0.6b-q5km"
   case qwen3Large = "qwen3-1.7b-q8"
 
+  /// 1.23.0 trial: ALL FOUR Qwen variants are offered — Qwen 3 0.6B, Qwen 3.5 0.8B,
+  /// Qwen 3 1.7B and Qwen 3.5 2B — each an individual, explicit download. Bola will try
+  /// them himself, keep the best, and the rest come out in a later build. The other
+  /// families (Gemma, Llama, SmolLM) stay out: their cases remain only so saved
+  /// selections from older builds still decode, and `SharedSettings.selectedLLMVariant`
+  /// migrates any saved non-Qwen choice to Qwen 3 0.6B.
+  static let offered: [LLMModelVariant] = [.qwen3Small, .qwen35Small, .qwen3Large, .qwen35Large]
+
   static var allSupportedLanguages: Set<String> {
     Self.allCases.reduce(into: Set<String>()) { $0.formUnion($1.supportedLanguages) }
   }
@@ -166,12 +174,10 @@ enum LLMModelVariant: String, CaseIterable, Identifiable, Codable, Sendable {
   }
 
   var successor: Self? {
-    switch self {
-    case .qwen3Small: .qwen35Small
-    case .qwen3Large: .qwen35Large
-    case .gemma3One: .gemma3OneQAT
-    case .qwen35Small, .qwen35Large, .gemma3OneQAT, .llama32One, .smollm2Medium: nil
-    }
+    // No successors at all in 1.23.0: the download service's upgrade path would otherwise
+    // auto-download the "newer" model behind his back. Every Qwen variant here is a
+    // separate trial download that only starts when he taps it.
+    nil
   }
 
   var ggufFileName: String {

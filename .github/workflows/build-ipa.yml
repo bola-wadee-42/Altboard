@@ -26,6 +26,11 @@ jobs:
       - name: Install tools
         run: brew install xcodegen swiftformat swiftlint
 
+      - name: Bootstrap llama
+        run: |
+          chmod +x scripts/*.sh
+          scripts/bootstrap-llama.sh
+
       - name: Use Release for the archive config
         run: |
           python3 - <<'PY'

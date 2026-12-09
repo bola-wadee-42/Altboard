@@ -10,6 +10,8 @@ final class KeyboardViewController: UIInputViewController {
 
   var isPerformingHistoryNavigation = false
   var previousSpaceTap: PeriodShortcut.Tap?
+  var llmOriginalText = ""
+  var pendingAutoActionText: String?
 
   let keyboardState = KeyboardState()
 
@@ -50,6 +52,7 @@ final class KeyboardViewController: UIInputViewController {
     self.setupSessionObservers()
     self.setupForegroundObserver()
     self.setupDictationLockObserver()
+    self.setupLLMObservers()
     self.keyboardState.onStaleLevelDetected = { [weak self] in
       guard let self else { return }
       self.resetProcessingState()
@@ -69,6 +72,7 @@ final class KeyboardViewController: UIInputViewController {
     self.pingMainAppForSessionStatus()
     self.pingValidator.startIfNeeded(for: self.keyboardState)
     self.keyboardState.appearedAt = CFAbsoluteTimeGetCurrent()
+    self.checkForPendingLLMResult()
     saveHostBundleId()
     self.keyboardState.syncOnboardingPractice(hostProcessID: self.hostProcess?.pid)
     self.hasDeferredAppearanceInsert = true
@@ -99,6 +103,10 @@ final class KeyboardViewController: UIInputViewController {
     }
     TranscriptionBridge.clearTranscription()
 
+    if self.autoApplyLLMIfNeeded(directText: text) {
+      return
+    }
+
     DiagnosticLog.write("keyboard: inserting \(text.count) chars into textDocumentProxy")
     self.insertSpacedText(text)
     self.copyFinalTextToClipboardIfEnabled(text)
@@ -123,6 +131,9 @@ final class KeyboardViewController: UIInputViewController {
   private static var sessionStartedObserver: DarwinNotificationObserver?
   private static var sessionEndedObserver: DarwinNotificationObserver?
   private static var modelLoadingFailedObserver: DarwinNotificationObserver?
+  static var llmCompleteObserver: DarwinNotificationObserver?
+  static var llmFailedObserver: DarwinNotificationObserver?
+  static var llmStartedObserver: DarwinNotificationObserver?
 
   private var heightConstraint: NSLayoutConstraint?
   private var hostingHeightConstraint: NSLayoutConstraint?
@@ -473,6 +484,15 @@ extension KeyboardViewController {
       },
       cancelDictation: { [weak self] in
         self?.cancelDictationViaDarwin()
+      },
+      requestLLMProcessing: { [weak self] action, promptId in
+        self?.requestLLMProcessing(action: action, customPromptId: promptId)
+      },
+      undoLLM: { [weak self] in
+        self?.undoLLM()
+      },
+      redoLLM: { [weak self] in
+        self?.redoLLM()
       },
       resolveHost: { [weak self] in
         self?.saveHostBundleId()

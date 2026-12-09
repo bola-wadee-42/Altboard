@@ -4,31 +4,20 @@ import Testing
 struct ModelVariantCapabilityTests {
 
   @Test
-  func `whisper variants support selection`() {
-    #expect(ModelVariant.whisperTiny.supportsLanguageSelection)
-    #expect(ModelVariant.whisperBase.supportsLanguageSelection)
-    #expect(ModelVariant.whisperSmall.supportsLanguageSelection)
+  func `apple arabic is the only speech variant`() {
+    #expect(ModelVariant.allCases == [.appleArabic])
+    #expect(ModelVariant.offered == [.appleArabic])
   }
 
   @Test
-  func `parakeet v3 supports selection`() {
-    #expect(ModelVariant.parakeetV3.supportsLanguageSelection)
+  func `apple arabic does not support language selection`() {
+    // Apple Arabic is Arabic-only; there is nothing to select.
+    #expect(!ModelVariant.appleArabic.supportsLanguageSelection)
+    #expect(!ModelVariant.appleArabic.supportsTranslation)
   }
 
   @Test
-  func `english-only variants do not support selection`() {
-    #expect(!ModelVariant.parakeetV2.supportsLanguageSelection)
-    #expect(!ModelVariant.moonshineTiny.supportsLanguageSelection)
-    #expect(!ModelVariant.moonshineBase.supportsLanguageSelection)
-    #expect(!ModelVariant.moonshineTinyStreaming.supportsLanguageSelection)
-    #expect(!ModelVariant.moonshineSmallStreaming.supportsLanguageSelection)
-    #expect(!ModelVariant.moonshineMediumStreaming.supportsLanguageSelection)
-  }
-
-  @Test
-  func `flag is true exactly for the multilingual whisper and parakeet variants`() {
-    let supporting = ModelVariant.allCases.filter(\.supportsLanguageSelection)
-    let expected: Set<ModelVariant> = [.whisperTiny, .whisperBase, .whisperSmall, .whisperTurbo, .parakeetV3]
-    #expect(Set(supporting) == expected)
+  func `no variant supports language selection`() {
+    #expect(ModelVariant.allCases.allSatisfy { !$0.supportsLanguageSelection })
   }
 }

@@ -127,6 +127,8 @@ private final class AppServices {
   let playerService = AudioPlayerService()
   let downloadService = ModelDownloadService()
   let permissionService = PermissionService()
+  let llmDownloadService = LLMDownloadService()
+  let llmCoordinator = LLMProcessingCoordinator()
   let pipTutorialService = PiPTutorialService()
 }
 
@@ -197,6 +199,7 @@ private struct SayboardRootView: View {
     self._speechService = ObservedObject(wrappedValue: services.speechService)
     self._playerService = ObservedObject(wrappedValue: services.playerService)
     self._permissionService = ObservedObject(wrappedValue: services.permissionService)
+    self._llmCoordinator = ObservedObject(wrappedValue: services.llmCoordinator)
     self._pipTutorialService = ObservedObject(wrappedValue: services.pipTutorialService)
     let settings = SharedSettings()
     let preShowHint = settings.hostBundleId == nil && settings.isKeyboardRequestRecent()
@@ -228,6 +231,7 @@ private struct SayboardRootView: View {
   @ObservedObject private var speechService: SpeechRecognitionService
   @ObservedObject private var playerService: AudioPlayerService
   @ObservedObject private var permissionService: PermissionService
+  @ObservedObject private var llmCoordinator: LLMProcessingCoordinator
   @ObservedObject private var pipTutorialService: PiPTutorialService
   @AppStorage(SharedKey.appLanguage) private var appLanguage = defaultLanguage
   @Environment(\.scenePhase) private var scenePhase
@@ -242,6 +246,10 @@ private struct SayboardRootView: View {
     self.services.downloadService
   }
 
+  private var llmDownloadService: LLMDownloadService {
+    self.services.llmDownloadService
+  }
+
   private var rootView: some View {
     ZStack {
       self.mainTabContent
@@ -253,6 +261,8 @@ private struct SayboardRootView: View {
     .environmentObject(self.playerService)
     .environmentObject(self.downloadService)
     .environmentObject(self.permissionService)
+    .environmentObject(self.llmDownloadService)
+    .environmentObject(self.llmCoordinator)
     .environmentObject(self.pipTutorialService)
     .environment(\.locale, Locale(identifier: self.appLanguage))
   }
@@ -328,6 +338,17 @@ private struct SayboardRootView: View {
     self.speechService.downloadService = self.downloadService
     self.downloadService.modelLoader = self.speechService
 
+    self.llmDownloadService.verifyExistingModels()
+    self.llmDownloadService.checkForInterruptedDownloadOnLaunch()
+    self.llmCoordinator.speechService = self.speechService
+    self.llmCoordinator.downloadService = self.llmDownloadService
+    self.llmCoordinator.setupObservers()
+
+    let settings = SharedSettings()
+    if settings.isLLMProcessing {
+      settings.isLLMProcessing = false
+    }
+
   }
 
   private func handleScenePhaseChange(_ phase: ScenePhase) {
@@ -346,6 +367,7 @@ private struct SayboardRootView: View {
         SetupChecklist(permissions: self.permissionService, hasUsableModel: SharedSettings().hasUsableModel)
       )
       self.downloadService.resumeInterruptedDownloadIfNeeded()
+      self.llmDownloadService.resumeInterruptedDownloadIfNeeded()
 
       if self.permissionService.microphoneState == .denied, self.speechService.isRecording {
         Task { await self.speechService.stopRecording() }

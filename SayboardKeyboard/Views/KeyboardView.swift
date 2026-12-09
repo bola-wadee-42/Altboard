@@ -84,6 +84,9 @@ struct KeyboardProxy {
   let startDictation: () -> Void
   let stopDictation: () -> Void
   let cancelDictation: () -> Void
+  let requestLLMProcessing: (LLMAction, UUID?) -> Void
+  let undoLLM: () -> Void
+  let redoLLM: () -> Void
   let resolveHost: () -> Void
   let adjustTextPosition: (Int) -> Void
   let setActionBarVisible: (Bool) -> Void
