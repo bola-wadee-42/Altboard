@@ -87,6 +87,19 @@ function (`SetupBlocker.fullScreenBlocker`) so the behaviour is auditable in
 one place. Gate: the full suite must stay green at the 1.25.1 baseline
 (343 tests, 0 failures).
 
+## CI status (2026-12-09, in progress)
+
+Code commit `99629f7` pushed on `fix-1.25.2`. CI is currently blocked by
+GitHub `macos-15-intel` runner capacity: seven consecutive dispatched jobs
+(test runs 48358869502, 48362303781, 48367715805, 48370958622; build runs
+48364574080, 48367724822; build run 48361796356 cancelled by hand) each died
+queued at ~15m00s with zero steps executed — no runner ever picked them up,
+so the code has not yet compiled or tested in CI. The same label ran fine
+earlier the same day for 1.25.1 (test 48350305295, build 48352829240, both
+success), so this reads as transient pool scarcity, not a code problem.
+Dispatch is being retried until a runner picks the jobs up; nothing will be
+published without a green test run.
+
 ## Release record
 
 (filled in after CI + publish)
