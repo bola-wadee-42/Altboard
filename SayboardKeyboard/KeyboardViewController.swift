@@ -161,7 +161,6 @@ final class KeyboardViewController: UIInputViewController {
         let _ = vc.keyboardState.isRecording
         let _ = vc.keyboardState.isProcessing
         vc.cancelProcessingTimeout()
-        vc.keyboardState.syncDictationLock()
         vc.insertTranscribedText()
         vc.finalizeProcessingPipeline()
       }
@@ -223,7 +222,6 @@ final class KeyboardViewController: UIInputViewController {
         vc.keyboardState.stopLevelPolling()
         vc.keyboardState.isRecording = false
         vc.keyboardState.syncModelLoading()
-        vc.keyboardState.syncDictationLock()
         vc.insertTranscribedText()
         vc.finalizeProcessingPipeline()
       }
