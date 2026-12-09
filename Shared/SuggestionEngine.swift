@@ -6,6 +6,10 @@ import UIKit
 
 /// English word knowledge, supplied by iOS's own text checker in the app and
 /// the keyboard. A protocol so the engine's decisions stay testable without it.
+/// Main-actor isolated, like everything that touches the text checker: in the
+/// iOS 26 SDK UITextChecker and its answers live on the main actor, and every
+/// real caller of this engine is a main-actor keyboard handler anyway.
+@MainActor
 protocol WordSuggestionProvider: AnyObject {
   func isKnownWord(_ word: String) -> Bool
   func completions(forPartialWord word: String) -> [String]
@@ -21,6 +25,7 @@ protocol WordSuggestionProvider: AnyObject {
 /// Everything here is cheap on purpose — set membership, a binary-search
 /// prefix lookup, and a small cache — because it runs as he types and the
 /// keyboard must not gain any lag.
+@MainActor
 final class SuggestionEngine {
 
   init(
@@ -181,57 +186,37 @@ final class SuggestionEngine {
 #if canImport(UIKit)
 /// iOS's own text checker as the English word source. Its answers are the
 /// same ones the system keyboard's dictionary would give.
+@MainActor
 final class TextCheckerWordProvider: WordSuggestionProvider {
 
   func isKnownWord(_ word: String) -> Bool {
-    self.withChecker { checker in
-      let range = checker.rangeOfMisspelledWord(
-        in: word,
-        range: NSRange(location: 0, length: word.utf16.count),
-        startingAt: 0,
-        wrap: false,
-        language: Self.language,
-      )
-      return range.location == NSNotFound
-    }
+    let range = self.checker.rangeOfMisspelledWord(
+      in: word,
+      range: NSRange(location: 0, length: word.utf16.count),
+      startingAt: 0,
+      wrap: false,
+      language: Self.language,
+    )
+    return range.location == NSNotFound
   }
 
   func completions(forPartialWord word: String) -> [String] {
-    self.withChecker { checker in
-      checker.completions(
-        forPartialWordRange: NSRange(location: 0, length: word.utf16.count),
-        in: word,
-        language: Self.language,
-      ) ?? []
-    }
+    self.checker.completions(
+      forPartialWordRange: NSRange(location: 0, length: word.utf16.count),
+      in: word,
+      language: Self.language,
+    ) ?? []
   }
 
   func guesses(forWord word: String) -> [String] {
-    self.withChecker { checker in
-      checker.guesses(
-        forWordRange: NSRange(location: 0, length: word.utf16.count),
-        in: word,
-        language: Self.language,
-      ) ?? []
-    }
+    self.checker.guesses(
+      forWordRange: NSRange(location: 0, length: word.utf16.count),
+      in: word,
+      language: Self.language,
+    ) ?? []
   }
 
   private static let language = "en"
-
-  /// UITextChecker's initialiser is main-actor-isolated in the iOS 26 SDK, so
-  /// the checker is created lazily on the main thread and only ever used
-  /// there. Every real caller is a main-thread keyboard handler; the hop keeps
-  /// any other caller safe too.
-  private var checker: UITextChecker?
-
-  private func withChecker<T>(_ body: (UITextChecker) -> T) -> T {
-    let run = {
-      if self.checker == nil {
-        self.checker = UITextChecker()
-      }
-      return body(self.checker!)
-    }
-    return Thread.isMainThread ? run() : DispatchQueue.main.sync(execute: run)
-  }
+  private let checker = UITextChecker()
 }
 #endif

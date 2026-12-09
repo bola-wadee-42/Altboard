@@ -2,6 +2,7 @@ import Foundation
 import Testing
 
 @Suite("SuggestionEngine")
+@MainActor
 struct SuggestionEngineTests {
 
   /// A small frequency-ordered fixture: the engine's real list has 44k words,
