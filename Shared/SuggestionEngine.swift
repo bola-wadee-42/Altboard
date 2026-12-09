@@ -184,33 +184,54 @@ final class SuggestionEngine {
 final class TextCheckerWordProvider: WordSuggestionProvider {
 
   func isKnownWord(_ word: String) -> Bool {
-    let range = self.checker.rangeOfMisspelledWord(
-      in: word,
-      range: NSRange(location: 0, length: word.utf16.count),
-      startingAt: 0,
-      wrap: false,
-      language: Self.language,
-    )
-    return range.location == NSNotFound
+    self.withChecker { checker in
+      let range = checker.rangeOfMisspelledWord(
+        in: word,
+        range: NSRange(location: 0, length: word.utf16.count),
+        startingAt: 0,
+        wrap: false,
+        language: Self.language,
+      )
+      return range.location == NSNotFound
+    }
   }
 
   func completions(forPartialWord word: String) -> [String] {
-    self.checker.completions(
-      forPartialWordRange: NSRange(location: 0, length: word.utf16.count),
-      in: word,
-      language: Self.language,
-    ) ?? []
+    self.withChecker { checker in
+      checker.completions(
+        forPartialWordRange: NSRange(location: 0, length: word.utf16.count),
+        in: word,
+        language: Self.language,
+      ) ?? []
+    }
   }
 
   func guesses(forWord word: String) -> [String] {
-    self.checker.guesses(
-      forWordRange: NSRange(location: 0, length: word.utf16.count),
-      in: word,
-      language: Self.language,
-    ) ?? []
+    self.withChecker { checker in
+      checker.guesses(
+        forWordRange: NSRange(location: 0, length: word.utf16.count),
+        in: word,
+        language: Self.language,
+      ) ?? []
+    }
   }
 
   private static let language = "en"
-  private let checker = UITextChecker()
+
+  /// UITextChecker's initialiser is main-actor-isolated in the iOS 26 SDK, so
+  /// the checker is created lazily on the main thread and only ever used
+  /// there. Every real caller is a main-thread keyboard handler; the hop keeps
+  /// any other caller safe too.
+  private var checker: UITextChecker?
+
+  private func withChecker<T>(_ body: (UITextChecker) -> T) -> T {
+    let run = {
+      if self.checker == nil {
+        self.checker = UITextChecker()
+      }
+      return body(self.checker!)
+    }
+    return Thread.isMainThread ? run() : DispatchQueue.main.sync(execute: run)
+  }
 }
 #endif

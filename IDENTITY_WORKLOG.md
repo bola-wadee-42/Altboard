@@ -28,6 +28,19 @@ Bola's asks for this build:
   characters every **0.085 s** from 0.40 s to **1.8 s**; stage 2 characters every
   **0.045 s** from 1.8 s to **3.8 s**; stage 3 whole words (word + the space
   before it) every **0.30 s** after 3.8 s. Release stops the repeat immediately.
+- **Wordlist size — Bola's condition applied (2026-12-09):** he asked for the
+  list to be enlarged as much as reasonably possible ONLY if that costs no
+  memory, no speed and no stability; otherwise keep it. Verdict: **kept at
+  44,006 words.** Reasoning: the engine loads the list into the keyboard
+  extension (Set + sorted array + frequency ranks + normalised index), so a
+  bigger list grows the extension's RAM roughly in proportion — and keyboard
+  extensions live under a tight system memory ceiling on a 3 GB phone. The
+  only way around that (a memory-mapped on-disk index searched by byte
+  offsets) would put brand-new, untestable-from-here lookup machinery and
+  file I/O on the keypress path — exactly the stability/performance risk he
+  said outweighs size. Beyond the top ~50k frequency words the extra entries
+  are also mostly rare MSA inflections; his actual gaps (dialect spellings,
+  staff names) are covered by the learned-words store instead.
 - Autocorrect/suggestion toggles live in the APP's Settings → Keyboard
   (Bola's clarification — no in-keyboard control), both default ON, stored in
   the App Group (`autocorrectEnabled`, `suggestionBarEnabled`) and honoured by
