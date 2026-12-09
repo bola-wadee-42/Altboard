@@ -79,6 +79,17 @@ struct KeyboardProxy {
   let insertSpace: () -> Void
   let deleteBackward: () -> Void
   let deleteAll: () -> Void
+  /// Stage 3 of hold-to-delete: remove the previous word and the space before it.
+  let deletePreviousWord: () -> Void
+  /// The text in front of the caret, for the suggestion engine's current-word
+  /// tracking. Read after a mutation; never on the render path.
+  let textBeforeInput: () -> String?
+  /// Delete `count` characters in front of the caret, then insert `text`.
+  /// Autocorrect and suggestion taps replace the current word through here.
+  let replaceTextBeforeInput: (_ count: Int, _ text: String) -> Void
+  /// True in fields where suggestions and autocorrect must stay out of the way:
+  /// email/URL fields and password or one-time-code fields.
+  let autocorrectSuppressed: () -> Bool
   let advanceToNextInputMode: () -> Void
   let openURL: (URL) -> Void
   let startDictation: () -> Void

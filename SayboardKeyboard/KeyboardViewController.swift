@@ -457,6 +457,35 @@ extension KeyboardViewController {
         self?.previousSpaceTap = nil
         self?.textDocumentProxy.deleteBackward()
       },
+      deletePreviousWord: { [weak self] in
+        guard let self else { return }
+        self.previousSpaceTap = nil
+        let context = self.textDocumentProxy.documentContextBeforeInput ?? ""
+        let count = DeleteRepeat.wordDeletionCount(beforeInput: context)
+        for _ in 0..<count {
+          self.textDocumentProxy.deleteBackward()
+        }
+      },
+      textBeforeInput: { [weak self] in
+        self?.textDocumentProxy.documentContextBeforeInput
+      },
+      replaceTextBeforeInput: { [weak self] count, text in
+        guard let self else { return }
+        self.previousSpaceTap = nil
+        for _ in 0..<count {
+          self.textDocumentProxy.deleteBackward()
+        }
+        self.textDocumentProxy.insertText(text)
+      },
+      autocorrectSuppressed: { [weak self] in
+        guard let self else { return true }
+        let proxy = self.textDocumentProxy
+        if proxy.keyboardType == .emailAddress || proxy.keyboardType == .URL {
+          return true
+        }
+        let contentType = proxy.textContentType
+        return contentType == .password || contentType == .newPassword || contentType == .oneTimeCode
+      },
       deleteAll: { [weak self] in
         self?.previousSpaceTap = nil
         self?.deleteAllText()
