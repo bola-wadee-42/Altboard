@@ -301,6 +301,17 @@ struct SettingsView: View, Equatable {
 
   private var aboutSection: some View {
     Section("About") {
+      // His signature: the app carries his name, so anyone he shares it with
+      // sees whose build it is.
+      VStack(alignment: .leading, spacing: 2) {
+        Text(verbatim: "BolaBoard")
+          .font(.headline)
+        Text(verbatim: "by Bola Wadee")
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
+      }
+      .padding(.vertical, 2)
+
       self.appLanguageRow
 
       if self.setupChecklist.isComplete {
@@ -341,6 +352,10 @@ struct SettingsView: View, Equatable {
         Text(verbatim: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
           .foregroundStyle(.secondary)
       }
+
+      Text(verbatim: "Arabic suggestions use the FrequencyWords list by Hermit Dave (MIT License), built from OpenSubtitles data.")
+        .font(.caption)
+        .foregroundStyle(.secondary)
     }
   }
 

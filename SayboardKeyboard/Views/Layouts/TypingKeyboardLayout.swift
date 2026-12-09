@@ -231,47 +231,63 @@ struct TypingKeyboardLayout: View {
   /// Standard 1.0 → Large 1.15 → Extra Large 1.3), through the same App Group
   /// setting, and re-applies the height immediately.
   private var toolsPanel: some View {
-    LazyVGrid(
-      columns: Array(repeating: GridItem(.flexible(), spacing: Self.keyGap), count: 3),
-      spacing: Self.keyGap,
-    ) {
-      self.toolTile(icon: "face.smiling", label: "Emoji") {
-        self.openFromTools(.emoji)
-      }
-      if self.keyboardState.hasFullAccess {
-        self.toolTile(icon: "doc.on.clipboard", label: "Clipboard") {
-          self.openFromTools(.clipboard)
+    // The tiles share the panel height with one small credit line at the bottom —
+    // his signature, the same one the app's About section carries.
+    let gridHeight = Self.panelHeight - Self.keyGap - Self.creditHeight
+    return VStack(spacing: Self.keyGap) {
+      LazyVGrid(
+        columns: Array(repeating: GridItem(.flexible(), spacing: Self.keyGap), count: 3),
+        spacing: Self.keyGap,
+      ) {
+        self.toolTile(icon: "face.smiling", label: "Emoji", tileHeight: (gridHeight - Self.keyGap) / 2) {
+          self.openFromTools(.emoji)
+        }
+        if self.keyboardState.hasFullAccess {
+          self.toolTile(icon: "doc.on.clipboard", label: "Clipboard", tileHeight: (gridHeight - Self.keyGap) / 2) {
+            self.openFromTools(.clipboard)
+          }
+        }
+        self.toolTile(icon: "text.bubble", label: "Snippets", tileHeight: (gridHeight - Self.keyGap) / 2) {
+          self.openFromTools(.snippets)
+        }
+        self.toolTile(icon: "text.viewfinder", label: "Scan Text", tileHeight: (gridHeight - Self.keyGap) / 2) {
+          self.closeAllPanels()
+          // A keyboard extension has no camera, so scanning routes through the app —
+          // exactly like dictation does. The app opens on its Scan Text screen and the
+          // recognised text comes back through the same bridge dictation uses.
+          if let url = DeepLink.scanURL { self.proxy.openURL(url) }
+        }
+        self.toolTile(icon: "gearshape", label: "Settings", tileHeight: (gridHeight - Self.keyGap) / 2) {
+          self.closeAllPanels()
+          if let url = DeepLink.settingsURL { self.proxy.openURL(url) }
+        }
+        self.toolTile(
+          icon: "arrow.up.left.and.arrow.down.right",
+          label: "Size",
+          detail: Self.sizePresetName(for: self.keyboardState.keyboardSizeScale),
+          tileHeight: (gridHeight - Self.keyGap) / 2,
+        ) {
+          self.cycleKeyboardSize()
         }
       }
-      self.toolTile(icon: "text.bubble", label: "Snippets") {
-        self.openFromTools(.snippets)
-      }
-      self.toolTile(icon: "text.viewfinder", label: "Scan Text") {
-        self.closeAllPanels()
-        // A keyboard extension has no camera, so scanning routes through the app —
-        // exactly like dictation does. The app opens on its Scan Text screen and the
-        // recognised text comes back through the same bridge dictation uses.
-        if let url = DeepLink.scanURL { self.proxy.openURL(url) }
-      }
-      self.toolTile(icon: "gearshape", label: "Settings") {
-        self.closeAllPanels()
-        if let url = DeepLink.settingsURL { self.proxy.openURL(url) }
-      }
-      self.toolTile(
-        icon: "arrow.up.left.and.arrow.down.right",
-        label: "Size",
-        detail: Self.sizePresetName(for: self.keyboardState.keyboardSizeScale),
-      ) {
-        self.cycleKeyboardSize()
-      }
+      .frame(height: gridHeight, alignment: .top)
+
+      Text(verbatim: "BolaBoard · by Bola Wadee")
+        .font(.system(size: 10.5.kbScaled))
+        .foregroundStyle(.secondary)
+        .frame(height: Self.creditHeight)
     }
     .frame(height: Self.panelHeight, alignment: .top)
   }
+
+  /// Height of the signature line under the tools grid.
+  private static var creditHeight: CGFloat { 14.kbScaled }
 
   private func toolTile(
     icon: String,
     label: String,
     detail: String? = nil,
+    tileHeight: CGFloat,
     action: @escaping () -> Void,
   ) -> some View {
     Button(action: action) {
@@ -290,7 +306,7 @@ struct TypingKeyboardLayout: View {
       }
       .foregroundStyle(.primary)
       .frame(maxWidth: .infinity)
-      .frame(height: (Self.panelHeight - Self.keyGap) / 2)
+      .frame(height: tileHeight)
       .background {
         RoundedRectangle(cornerRadius: 10.kbScaled, style: .continuous)
           .fill(self.keyFill)
