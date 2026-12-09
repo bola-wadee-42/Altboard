@@ -6,10 +6,21 @@ enum KeyboardLayouts {
 
   static let numberRow = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
 
+  /// Bola's Android (Gboard) order, copied from the screenshot of his own phone:
+  /// row 1 ض ص ث ق ف غ ع ه خ ح ج, row 2 ط ك م ن ت ا ل ب ي س ش, row 3 د ظ ز و ة ى ر ؤ ء ذ
+  /// (read right-to-left; the arrays here are in visual left-to-right order, as the
+  /// HStack lays them out). د moved down to row 3; the standalone ئ and لا keys are
+  /// gone — ئ is on long-press of ي and لا on long-press of ل, like Gboard.
   static let arabicRows = [
-    ["ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", "د"],
+    ["ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج"],
     ["ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط"],
-    ["ذ", "ئ", "ء", "ؤ", "ر", "لا", "ى", "ة", "و", "ز", "ظ"],
+    ["ذ", "ء", "ؤ", "ر", "ى", "ة", "و", "ز", "ظ", "د"],
+  ]
+
+  /// Long-press variants for Arabic letter keys, Gboard-style.
+  static let arabicLongPressVariants: [String: String] = [
+    "ي": "ئ",
+    "ل": "لا",
   ]
 
   static let englishRows = [

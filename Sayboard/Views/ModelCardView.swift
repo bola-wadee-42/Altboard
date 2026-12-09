@@ -69,9 +69,7 @@ struct ModelCardView: View, Equatable {
   }
 
   private var showsUpdateNotice: Bool {
-    self.variant == .parakeetV3
-      && self.downloadState == .notDownloaded
-      && SharedSettings().parakeetV3NeedsRedownload
+    false
   }
 
   @ViewBuilder

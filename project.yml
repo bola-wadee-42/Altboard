@@ -36,9 +36,6 @@ settings:
 # written against, so an older commit stops building -- an older commit declared a package
 # version loosely and picked up a newer one whose API was different. Upgrades stay a deliberate edit here.
 packages:
-  WhisperKit:
-    url: https://github.com/argmaxinc/argmax-oss-swift.git
-    exactVersion: "1.1.0"
   DSWaveformImage:
     url: https://github.com/dmrschmidt/DSWaveformImage.git
     exactVersion: "14.3.0"
@@ -61,7 +58,6 @@ targets:
         SWIFT_OBJC_BRIDGING_HEADER: Sayboard/Sayboard-Bridging-Header.h
     dependencies:
       - target: SayboardKeyboard
-      - package: WhisperKit
       - package: DSWaveformImage
         product: DSWaveformImageViews
       - package: ZIPFoundation

@@ -1,5 +1,8 @@
 import Foundation
 
+/// With Apple Arabic as the only speech model (1.23.0), recommendation is trivial: it is
+/// always the recommended variant and there are no alternatives. Kept as a type because
+/// onboarding and setup code ask it which model to prepare.
 enum SpeechModelRecommendation {
 
   static func speechCode(forIdentifier identifier: String) -> String? {
@@ -14,25 +17,18 @@ enum SpeechModelRecommendation {
   }
 
   static func recommendedVariant(
-    languages: [String],
-    isSupported: (ModelVariant) -> Bool = { $0.isSupportedOnCurrentDevice },
+    languages _: [String],
+    isSupported _: (ModelVariant) -> Bool = { $0.isSupportedOnCurrentDevice },
   ) -> ModelVariant {
-    if self.wanted(languages).isSubset(of: SpeechLanguages.parakeetV3), isSupported(.parakeetV3) {
-      return .parakeetV3
-    }
-    return self.whisperFallbacks.first(where: isSupported) ?? .whisperTiny
+    .appleArabic
   }
 
   static func alternatives(
-    languages: [String],
-    excluding recommended: ModelVariant,
-    isSupported: (ModelVariant) -> Bool = { $0.isSupportedOnCurrentDevice },
+    languages _: [String],
+    excluding _: ModelVariant,
+    isSupported _: (ModelVariant) -> Bool = { $0.isSupportedOnCurrentDevice },
   ) -> [ModelVariant] {
-    let wanted = self.wanted(languages)
-    let candidates = ModelVariant.offered.filter { variant in
-      variant != recommended && isSupported(variant) && wanted.isSubset(of: variant.supportedLanguages)
-    }
-    return Array(candidates.sorted { $0.catalogRank > $1.catalogRank }.prefix(self.alternativesLimit))
+    []
   }
 
   static func preferredLanguages(for variant: ModelVariant, from languages: [String]) -> Set<String> {
@@ -41,10 +37,4 @@ enum SpeechModelRecommendation {
   }
 
   private static let whisperAliases = ["nb": "no", "jv": "jw", "fil": "tl"]
-  private static let whisperFallbacks: [ModelVariant] = [.whisperBase, .whisperTiny]
-  private static let alternativesLimit = 3
-
-  private static func wanted(_ languages: [String]) -> Set<String> {
-    languages.isEmpty ? SpeechLanguages.all : Set(languages)
-  }
 }

@@ -24,7 +24,6 @@ final class SpeechRecognitionService: ObservableObject {
   @Published var historySaveGeneration = 0
 
   let session = BackgroundAudioSession()
-  let whisperService = WhisperKitTranscriptionService()
   let appleService = AppleSpeechTranscriptionService()
   weak var downloadService: ModelDownloadService?
 
@@ -38,12 +37,7 @@ final class SpeechRecognitionService: ObservableObject {
   @Published private(set) var isStopping = false
 
   var activeLoadState: ModelLoadState {
-    switch self.settings.selectedVariant.engine {
-    case .whisperKit: self.whisperService.loadState
-    case .parakeet: .unloaded // Lean build: Parakeet engine removed; case kept so saved settings still decode.
-    case .moonshine: .unloaded // Lean build: Moonshine engine removed; case kept so saved settings still decode.
-    case .appleSpeech: self.appleService.loadState
-    }
+    self.appleService.loadState
   }
 
   func startRecording() {
@@ -179,7 +173,7 @@ final class SpeechRecognitionService: ObservableObject {
   }
 
   /// Polls the load state until the model is ready or the grace period runs out. Unlike
-  /// `awaitModelLoad()` this always returns: awaiting a WhisperKit load task's value cannot be
+  /// `awaitModelLoad()` this always returns: awaiting a model load task's value cannot be
   /// interrupted, and a load that is stuck (for example on damaged model files) would otherwise
   /// suspend the stop forever.
   private func waitForModelReady(grace: TimeInterval) async {
@@ -221,23 +215,15 @@ final class SpeechRecognitionService: ObservableObject {
     }
   }
 
-  func loadModelIfAvailable(downloadService: ModelDownloadService) async {
-    let selected = self.settings.selectedVariant
-    if selected.engine == .appleSpeech {
-      await self.appleService.loadModel(variant: selected)
-      self.settings.modelLoaded = self.appleService.loadState == .loaded
-      return
-    }
-    guard let url = downloadService.activeModelFolderURL else { return }
-    _ = await self.loadModel(variant: selected, from: url)
-    self.settings.modelLoaded = self.activeLoadState == .loaded
+  func loadModelIfAvailable(downloadService _: ModelDownloadService) async {
+    await self.appleService.loadModel(variant: self.settings.selectedVariant)
+    self.settings.modelLoaded = self.appleService.loadState == .loaded
     DictationTrace.add("app: load finished, state=\(String(describing: self.activeLoadState))")
   }
 
-  func reloadModel(variant: ModelVariant, folderURL: URL?) async {
+  func reloadModel(variant: ModelVariant, folderURL _: URL?) async {
     await self.unloadAllEngines()
-    guard let folderURL else { return }
-    _ = await self.loadModel(variant: variant, from: folderURL)
+    await self.appleService.loadModel(variant: variant)
   }
 
   func deactivateCompletely() async {
@@ -297,7 +283,7 @@ final class SpeechRecognitionService: ObservableObject {
   }
 
   private func unloadAllEngines() async {
-    await self.whisperService.unloadModel()
+    self.appleService.unload()
   }
 
   private func ensureSessionActive() -> Bool {
@@ -411,25 +397,8 @@ extension SpeechRecognitionService {
 
 extension SpeechRecognitionService: ModelLoading {
 
-  func loadModel(variant: ModelVariant, from url: URL) async -> Bool {
-    switch variant.engine {
-    case .whisperKit:
-      await self.whisperService.loadModel(variant: variant, from: url.path)
-      return self.whisperService.loadState == .loaded
-
-    case .parakeet:
-      // Lean build: Parakeet was removed (no Arabic, too heavy for a 3 GB phone). Saved
-      // selections of it are already redirected to Whisper Base by SharedSettings.
-      return false
-
-    case .moonshine:
-      // Lean build: Moonshine was removed (English-only). Saved selections of it are already
-      // redirected to Whisper Base by SharedSettings.
-      return false
-
-    case .appleSpeech:
-      await self.appleService.loadModel(variant: variant)
-      return self.appleService.loadState == .loaded
-    }
+  func loadModel(variant: ModelVariant, from _: URL) async -> Bool {
+    await self.appleService.loadModel(variant: variant)
+    return self.appleService.loadState == .loaded
   }
 }

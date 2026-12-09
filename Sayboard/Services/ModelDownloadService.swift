@@ -1,14 +1,17 @@
-
 import Combine
 import Foundation
 
+/// Speech-model state for Altboard 1.23.0: there is exactly one speech model, Apple's
+/// on-device Arabic recogniser, and it needs no download — it is part of iOS. This service
+/// keeps the API the rest of the app was built against (selection, "downloaded" state,
+/// usable-model sync) but reports Apple Arabic as always present and makes every
+/// download/delete operation a no-op. The Whisper download machinery that used to live
+/// here (manifest, background downloads, disk reserve) was removed with the models.
 @MainActor
 final class ModelDownloadService: ObservableObject {
 
   init() {
-    self.migrateFromHuggingFaceIfNeeded()
     self.verifyExistingModels()
-    self.subscribeToDownloadEvents()
   }
 
   static let downloadProgressCeiling = 0.95
@@ -21,18 +24,12 @@ final class ModelDownloadService: ObservableObject {
 
   weak var modelLoader: (any ModelLoading)?
 
-  var cachedManifest: ModelManifest?
-
-  var eventCancellable: AnyCancellable?
-  var enqueueTasks = [ModelVariant: Task<Void, Never>]()
-
   var hasUsableModel: Bool {
     self.isDownloaded(SharedSettings().selectedVariant)
   }
 
   var activeModelFolderURL: URL? {
-    let selected = SharedSettings().selectedVariant
-    return self.modelFolderURL(for: selected)
+    nil
   }
 
   var downloadedVariants: Set<ModelVariant> {
@@ -40,7 +37,7 @@ final class ModelDownloadService: ObservableObject {
   }
 
   func state(for variant: ModelVariant) -> ModelDownloadState {
-    self.variantStates[variant] ?? .notDownloaded
+    self.variantStates[variant] ?? .downloaded
   }
 
   func isDownloaded(_ variant: ModelVariant) -> Bool {
@@ -53,224 +50,43 @@ final class ModelDownloadService: ObservableObject {
     self.syncHasUsableModel()
   }
 
-  func modelFolderURL(for variant: ModelVariant) -> URL? {
-    let dir = ModelStorageManager.directory(for: variant)
-    guard ModelStorageManager.isDownloaded(variant) else { return nil }
-
-    let fm = FileManager.default
-    let targetExtension = variant.engine == .moonshine ? "ort" : "mlmodelc"
-
-    if
-      let directContents = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil),
-      directContents.contains(where: { $0.pathExtension == targetExtension })
-    {
-      return dir
-    }
-
-    guard
-      let contents = try? fm.contentsOfDirectory(
-        at: dir,
-        includingPropertiesForKeys: [.isDirectoryKey],
-        options: .skipsHiddenFiles,
-      )
-    else {
-      return nil
-    }
-
-    for subdir in contents {
-      let isDir = (try? subdir.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
-      guard isDir else { continue }
-      if
-        let innerContents = try? fm.contentsOfDirectory(at: subdir, includingPropertiesForKeys: nil),
-        innerContents.contains(where: { $0.pathExtension == targetExtension })
-      {
-        return subdir
-      }
-    }
-
-    return nil
+  func modelFolderURL(for _: ModelVariant) -> URL? {
+    nil
   }
 
   func verifyExistingModels() {
     for variant in ModelVariant.allCases {
-      switch self.variantStates[variant] {
-      case .downloading, .error:
-        continue
-      case .downloaded, .notDownloaded, .none:
-        break
-      }
-
-      if ModelStorageManager.isDownloaded(variant) {
-        self.variantStates[variant] = .downloaded
-      } else if BackgroundDownloadManager.shared.hasActiveDownload(variantRawValue: variant.rawValue, downloadType: .stt) {
-        self.variantStates[variant] = .downloading(progress: 0)
-      } else {
-        self.variantStates[variant] = .notDownloaded
-      }
+      self.variantStates[variant] = .downloaded
     }
     self.ensureValidSelection()
     self.syncHasUsableModel()
   }
 
   func ensureValidSelection() {
-    let settings = SharedSettings()
-    let current = settings.selectedVariant
-    guard !self.isDownloaded(current) else {
-      self.selectedVariant = current
-      return
-    }
-    if current == .parakeetV3, settings.parakeetV3NeedsRedownload {
-      self.selectedVariant = current
-      return
-    }
-    if let downloaded = ModelVariant.allCases.first(where: { isDownloaded($0) }) {
-      settings.selectedVariant = downloaded
-      self.selectedVariant = downloaded
-    }
+    self.selectedVariant = SharedSettings().selectedVariant
   }
 
-  func startDownload(variant: ModelVariant) {
-    guard
-      !BackgroundDownloadManager.shared.hasActiveDownload(
-        variantRawValue: variant.rawValue,
-        downloadType: .stt,
-      )
-    else { return }
+  func startDownload(variant _: ModelVariant) {}
 
-    let settings = SharedSettings()
-    var variants = settings.downloadInProgressVariants
-    variants.insert(variant)
-    settings.downloadInProgressVariants = variants
-    settings.downloadStartedAt = Date()
+  func cancelDownload(variant _: ModelVariant) {}
 
-    self.variantStates[variant] = .downloading(progress: 0)
+  func deleteModel(variant _: ModelVariant) {}
 
-    self.enqueueTasks[variant] = Task {
-      await self.enqueueDownload(variant: variant)
-    }
-  }
+  func dismissError(variant _: ModelVariant) {}
 
-  func cancelDownload(variant: ModelVariant) {
-    self.enqueueTasks[variant]?.cancel()
-    self.enqueueTasks[variant] = nil
+  func resumeInterruptedDownloadIfNeeded() {}
 
-    BackgroundDownloadManager.shared.cancelDownload(
-      variantRawValue: variant.rawValue,
-      downloadType: .stt,
-    )
-
-    try? ModelStorageManager.delete(variant)
-
-    self.variantStates[variant] = .notDownloaded
-    self.removeVariantFromPersistence(variant)
-  }
-
-  func deleteModel(variant: ModelVariant) {
-    do {
-      try ModelStorageManager.delete(variant)
-    } catch {
-      let name = variant.rawValue
-      DiagnosticLog.write("models: DELETE FAILED \(name): \(error)")
-    }
-
-    self.variantStates[variant] = .notDownloaded
-
-    let settings = SharedSettings()
-    if settings.selectedVariant == variant {
-      let otherDownloaded = ModelVariant.allCases.first {
-        $0 != variant && self.isDownloaded($0)
-      }
-      if let other = otherDownloaded {
-        settings.selectedVariant = other
-        self.selectedVariant = other
-      }
-    }
-    self.syncHasUsableModel()
-  }
-
-  func dismissError(variant: ModelVariant) {
-    self.variantStates[variant] = .notDownloaded
-  }
-
-  func resumeInterruptedDownloadIfNeeded() {
-    let settings = SharedSettings()
-    let interrupted = settings.downloadInProgressVariants
-    guard !interrupted.isEmpty else { return }
-
-    for variant in interrupted {
-      if
-        BackgroundDownloadManager.shared.hasActiveDownload(
-          variantRawValue: variant.rawValue,
-          downloadType: .stt,
-        )
-      {
-        continue
-      }
-      self.removeVariantFromPersistence(variant)
-      self.startDownload(variant: variant)
-    }
-  }
-
-  func checkForInterruptedDownloadOnLaunch() {
-    let settings = SharedSettings()
-    let interrupted = settings.downloadInProgressVariants
-    guard !interrupted.isEmpty else { return }
-
-    let message: LocalizedStringResource = "Download was interrupted. Tap Retry to continue."
-    for variant in interrupted {
-      guard self.state(for: variant) != .downloaded else {
-        continue
-      }
-      if
-        BackgroundDownloadManager.shared.hasActiveDownload(
-          variantRawValue: variant.rawValue,
-          downloadType: .stt,
-        )
-      {
-        continue
-      }
-      self.variantStates[variant] = .error(message: message)
-    }
-    self.clearDownloadPersistence()
-    self.syncHasUsableModel()
-  }
+  func checkForInterruptedDownloadOnLaunch() {}
 
   func autoSelectIfNeeded(variant: ModelVariant) {
-    let settings = SharedSettings()
-    if !self.isDownloaded(settings.selectedVariant) {
-      settings.selectedVariant = variant
-      self.selectedVariant = variant
-    }
-    self.syncHasUsableModel()
+    self.selectVariant(variant)
   }
 
   func syncHasUsableModel() {
-    let usable = self.hasUsableModel
-    SharedSettings().hasUsableModel = usable
-    let _ = SharedSettings().selectedVariant
+    SharedSettings().hasUsableModel = self.hasUsableModel
   }
 
-  func resetToNotDownloaded(variant: ModelVariant) {
-    self.variantStates[variant] = .notDownloaded
-  }
+  func resetToNotDownloaded(variant _: ModelVariant) {}
 
-  func removeVariantFromPersistence(_ variant: ModelVariant) {
-    let settings = SharedSettings()
-    var variants = settings.downloadInProgressVariants
-    variants.remove(variant)
-    settings.downloadInProgressVariants = variants
-    if variants.isEmpty {
-      settings.downloadStartedAt = nil
-    }
-  }
-
-  private func clearDownloadPersistence() {
-    let settings = SharedSettings()
-    settings.downloadInProgressVariants = []
-    settings.downloadStartedAt = nil
-  }
-
-  private func migrateFromHuggingFaceIfNeeded() {
-    LegacyModelMigration.runIfNeeded()
-  }
+  func removeVariantFromPersistence(_: ModelVariant) {}
 }

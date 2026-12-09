@@ -197,7 +197,7 @@ struct KeyboardView: View {
         }
       }
       .overlay(alignment: .top) {
-        if self.keyboardState.showClipboardHistory {
+        if self.keyboardState.showClipboardHistory, self.keyboardState.keyboardKind != .typing {
           ClipboardBar(
             keyboardState: self.keyboardState,
             onSelect: { text in
@@ -210,7 +210,9 @@ struct KeyboardView: View {
         }
       }
       .onChange(of: self.keyboardState.showClipboardHistory) { _, visible in
-        self.proxy.setActionBarVisible(visible)
+        if self.keyboardState.keyboardKind != .typing {
+          self.proxy.setActionBarVisible(visible)
+        }
       }
       .onChange(of: self.keyboardState.isRecording) { _, isRecording in
         if isRecording {

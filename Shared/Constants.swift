@@ -44,6 +44,7 @@ enum DeepLink {
   static let modelsHost = "models"
   static let setupMicHost = "setup-mic"
   static let unlockHost = "unlock"
+  static let scanHost = "scan"
 
   static var dictateURL: URL? {
     URL(string: "\(scheme)://\(dictateHost)")
@@ -63,6 +64,10 @@ enum DeepLink {
 
   static var unlockURL: URL? {
     URL(string: "\(scheme)://\(unlockHost)")
+  }
+
+  static var scanURL: URL? {
+    URL(string: "\(scheme)://\(scanHost)")
   }
 }
 
@@ -122,6 +127,8 @@ enum SharedKey {
   static let needsInputModeSwitchKey = "needsInputModeSwitchKey"
   static let alsoCopyToClipboard = "alsoCopyToClipboard"
   static let keyboardKind = "keyboardKind"
+  static let keyboardSizeScale = "keyboardSizeScale"
+  static let scanRequested = "scanRequested"
   static let keyboardHapticsEnabled = "keyboardHapticsEnabled"
   static let periodShortcutEnabled = "periodShortcutEnabled"
   static let entitlementStatus = "entitlementStatus"

@@ -17,15 +17,29 @@ struct SharedSettings {
 
   var selectedVariant: ModelVariant {
     get {
+      // 1.23.0: Apple Arabic is the only speech model. Any raw value saved by an older
+      // build (Whisper, Parakeet, Moonshine) fails to decode or is not offered, and the
+      // selection migrates to Apple Arabic instead of breaking dictation.
       guard
         let raw = defaults.string(forKey: SharedKey.selectedVariant),
-        let variant = ModelVariant(rawValue: raw)
+        let variant = ModelVariant(rawValue: raw),
+        ModelVariant.offered.contains(variant)
       else {
-        return .whisperBase
+        return .appleArabic
       }
-      return ModelVariant.offered.contains(variant) ? variant : .whisperBase
+      return variant
     }
     nonmutating set { defaults.set(newValue.rawValue, forKey: SharedKey.selectedVariant) }
+  }
+
+  /// User-chosen keyboard size: multiplies every keyboard height. 1.0 is the 1.22.0 size.
+  var keyboardSizeScale: Double {
+    get {
+      let stored = defaults.double(forKey: SharedKey.keyboardSizeScale)
+      guard stored > 0 else { return 1.0 }
+      return min(max(stored, 0.8), 1.4)
+    }
+    nonmutating set { defaults.set(newValue, forKey: SharedKey.keyboardSizeScale) }
   }
 
   var isRecording: Bool {
@@ -150,10 +164,6 @@ struct SharedSettings {
     nonmutating set { defaults.set(newValue, forKey: SharedKey.hasUsableModel) }
   }
 
-  var parakeetV3NeedsRedownload: Bool {
-    get { self.defaults.bool(forKey: SharedKey.parakeetV3NeedsRedownload) }
-    nonmutating set { defaults.set(newValue, forKey: SharedKey.parakeetV3NeedsRedownload) }
-  }
 
   var audioLevel: Float {
     get { self.defaults.float(forKey: SharedKey.audioLevel) }
@@ -246,9 +256,10 @@ struct SharedSettings {
     get {
       guard
         let raw = defaults.string(forKey: SharedKey.selectedLLMVariant),
-        let variant = LLMModelVariant(rawValue: raw)
+        let variant = LLMModelVariant(rawValue: raw),
+        LLMModelVariant.offered.contains(variant)
       else {
-        return .qwen35Small
+        return .qwen3Small
       }
       return variant
     }

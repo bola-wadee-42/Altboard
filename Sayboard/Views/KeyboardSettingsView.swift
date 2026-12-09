@@ -26,6 +26,16 @@ struct KeyboardSettingsView: View {
       } footer: {
         Text("Double tapping the space bar will insert a period followed by a space.")
       }
+      Section {
+        Picker("Keyboard Size", selection: self.$keyboardSizeScale) {
+          Text("Compact").tag(0.85)
+          Text("Standard").tag(1.0)
+          Text("Large").tag(1.15)
+          Text("Extra Large").tag(1.3)
+        }
+      } footer: {
+        Text("Makes the whole keyboard — keys included — bigger or smaller. Applies the next time the keyboard opens.")
+      }
     }
     .navigationTitle("Keyboard")
     .navigationBarTitleDisplayMode(.inline)
@@ -39,4 +49,6 @@ struct KeyboardSettingsView: View {
   private var needsInputModeSwitchKey = true
   @AppStorage(SharedKey.periodShortcutEnabled, store: UserDefaults(suiteName: AppGroup.identifier))
   private var periodShortcutEnabled = true
+  @AppStorage(SharedKey.keyboardSizeScale, store: UserDefaults(suiteName: AppGroup.identifier))
+  private var keyboardSizeScale = 1.0
 }

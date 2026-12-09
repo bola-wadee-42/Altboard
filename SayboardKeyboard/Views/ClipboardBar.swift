@@ -7,16 +7,27 @@ enum KeyboardClipboard {
 
   @MainActor
   static func refresh(into state: KeyboardState) {
-    if state.hasFullAccess, let text = UIPasteboard.general.string {
-      ClipboardHistory.record(text)
+    if state.hasFullAccess {
+      let pasteboard = UIPasteboard.general
+      if let text = pasteboard.string {
+        ClipboardHistory.record(text)
+      }
+      // Screenshots and copied photos land here too: a keyboard cannot watch the
+      // pasteboard in the background, so capture happens whenever the keyboard is
+      // opened or the clipboard button is tapped.
+      if pasteboard.hasImages, let image = pasteboard.image, let data = image.pngData() {
+        ClipboardHistory.recordImage(data: data)
+      }
     }
     state.clipboardItems = ClipboardHistory.items()
+    state.clipboardEntries = ClipboardHistory.entries()
   }
 
   @MainActor
   static func clear(into state: KeyboardState) {
     ClipboardHistory.clear()
     state.clipboardItems = []
+    state.clipboardEntries = []
   }
 }
 

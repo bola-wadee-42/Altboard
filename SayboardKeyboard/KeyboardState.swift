@@ -34,6 +34,7 @@ final class KeyboardState: ObservableObject {
   @Published var showLLMActions = false
   @Published var showClipboardHistory = false
   @Published var clipboardItems = [String]()
+  @Published var clipboardEntries = [ClipboardItem]()
   @Published var llmError: LLMError?
   @Published var dictationOutcome: DictationOutcome?
   @Published var needsInputModeSwitchKey = false
@@ -98,7 +99,7 @@ final class KeyboardState: ObservableObject {
     self.isModelLoading = self.settings.isModelLoading
     self.hasPreparedModelOnce = self.settings.hasPreparedModelOnce
     self.hasUsableModel = self.settings.hasUsableModel
-    self.parakeetV3NeedsRedownload = self.settings.parakeetV3NeedsRedownload
+    self.parakeetV3NeedsRedownload = false // Removed models never need a redownload in 1.23.0.
     self.isMicrophoneAuthorized = self.settings.isMicrophoneAuthorized
     self.useCustomSpaceBar = self.settings.useCustomSpaceBar
     self.keyboardKind = self.settings.typingModeEnabled ? .typing : self.settings.keyboardKind

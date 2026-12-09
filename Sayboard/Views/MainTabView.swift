@@ -35,6 +35,16 @@ struct MainTabView: View {
       if status == .unlocked { self.isPurchaseScreenPresented = false }
     }
     .purchaseScreen(isPresented: self.$isPurchaseScreenPresented)
+    .sheet(isPresented: self.$isScanPresented) {
+      NavigationStack {
+        ScanTextView()
+          .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+              Button("Done") { self.isScanPresented = false }
+            }
+          }
+      }
+    }
   }
 
   private enum TabID: String {
@@ -99,6 +109,7 @@ struct MainTabView: View {
   @State private var activeBanner: SetupBanner?
   @State private var settingsStackID = UUID()
   @State private var isPurchaseScreenPresented = false
+  @State private var isScanPresented = false
 
   private var isDictationLocked: Bool {
     StoreBuild.isEnabled
@@ -211,7 +222,7 @@ struct MainTabView: View {
     if !checklist.keyboardAdded, !postponed.contains(.keyboard) { return .keyboardMissing }
     if !checklist.fullAccessGranted, !postponed.contains(.keyboard) { return .fullAccessMissing }
     if !checklist.hasUsableModel, !postponed.contains(.languages), !Self.isSpeechModelDownloading {
-      return SharedSettings().parakeetV3NeedsRedownload ? .modelRemovedByUpdate : .noModel
+      return .noModel
     }
     return isDictationLocked ? .freeDictationUsedUp : nil
   }
@@ -326,6 +337,9 @@ struct MainTabView: View {
 
     case DeepLink.unlockHost:
       if self.isDictationLocked { self.isPurchaseScreenPresented = true }
+
+    case DeepLink.scanHost:
+      self.isScanPresented = true
 
     default:
       break

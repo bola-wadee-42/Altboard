@@ -43,17 +43,7 @@ extension SpeechRecognitionService {
     DictationTrace.add("app: transcribe engine=\(String(describing: engine)) load=\(loadState) samples=\(samples.count)")
     self.reportSignalStats(samples: samples, engine: String(describing: engine), loadState: loadState)
 
-    let result: TranscriptionResult =
-      switch engine {
-      case .whisperKit:
-        await self.whisperService.transcribe(audioSamples: samples)
-      case .parakeet:
-        .failed("Parakeet was removed in this build")
-      case .moonshine:
-        .failed("Moonshine was removed in this build")
-      case .appleSpeech:
-        await self.appleService.transcribe(audioSamples: samples)
-      }
+    let result: TranscriptionResult = await self.appleService.transcribe(audioSamples: samples)
 
     switch result {
     case .text:

@@ -11,13 +11,23 @@ enum KeyboardMetrics {
 
   static let height: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 293 : baseHeight
 
-  static let scale: CGFloat = height / baseHeight
+  /// The user's own size choice (app Settings → Keyboard → Keyboard Size), stored in the
+  /// App Group. 1.0 is the size 1.22.0 shipped with.
+  static var userScale: CGFloat {
+    let stored = AppGroup.sharedDefaults?.double(forKey: SharedKey.keyboardSizeScale) ?? 0
+    guard stored > 0 else { return 1 }
+    return CGFloat(min(max(stored, 0.8), 1.4))
+  }
 
-  static let extendedHeight: CGFloat = baseExtendedHeight * scale
+  static var scale: CGFloat {
+    (height / baseHeight) * userScale
+  }
 
-  static let actionBarExtraHeight: CGFloat = baseActionBarExtra * scale
+  static var extendedHeight: CGFloat { baseExtendedHeight * scale }
 
-  static let typingHeight: CGFloat = baseTypingHeight * scale
+  static var actionBarExtraHeight: CGFloat { baseActionBarExtra * scale }
+
+  static var typingHeight: CGFloat { baseTypingHeight * scale }
 
   static func totalHeight(actionBarVisible: Bool, kind: KeyboardKind) -> CGFloat {
     let base = switch kind {

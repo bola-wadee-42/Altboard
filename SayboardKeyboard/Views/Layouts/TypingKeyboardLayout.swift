@@ -1,11 +1,13 @@
 import SwiftUI
+import UIKit
 
 /// A typing keyboard in the shape Bola asked for, modelled on his Gboard reference screenshot:
 /// dark rounded keys with wide spacing, a frequently-used emoji strip over a toolbar, a number
-/// row, letter rows in the language he is writing, and a bottom row with the ؟123 key, an
-/// emoji/comma key, the globe, a wide spacebar that names the language and switches it when
-/// swiped, a period key and a big blue circular return key. There is deliberately no GIF
-/// button anywhere — he said he does not want one.
+/// row, letter rows in the language he is writing, and a bottom row with the ؟123 key, a wide
+/// spacebar that names the language and switches it when swiped, a period key and a big blue
+/// circular return key. 1.23.0: no globe key (he switches language by swiping the spacebar)
+/// and no bottom emoji/comma key — emoji lives in one place only, the toolbar button and the
+/// strip above it. There is deliberately no GIF button anywhere — he said he does not want one.
 ///
 /// While dictating, the whole keyboard gives way to a recording panel with only three things:
 /// a level meter, a big ✓ that stops and inserts, and an ✗ that discards. No transcribed text
@@ -25,7 +27,9 @@ struct TypingKeyboardLayout: View {
           VStack(spacing: Self.spacing) {
             self.emojiStrip(width: geo.size.width)
             self.toolbar(width: geo.size.width)
-            if self.keyboardState.showEmojiPanel {
+            if self.keyboardState.showClipboardHistory {
+              self.clipboardPanel(width: geo.size.width)
+            } else if self.keyboardState.showEmojiPanel {
               self.emojiPanel(width: geo.size.width)
             } else if self.keyboardState.showSnippetPanel {
               self.snippetPanel(width: geo.size.width)
@@ -39,8 +43,16 @@ struct TypingKeyboardLayout: View {
         }
       }
       .frame(maxHeight: .infinity, alignment: .top)
+      .onAppear {
+        // Capture whatever he copied since the keyboard was last open (text and images).
+        if self.keyboardState.hasFullAccess {
+          KeyboardClipboard.refresh(into: self.keyboardState)
+        }
+      }
     }
   }
+
+  @State private var clipboardHint: String?
 
   private static var spacing: CGFloat { 6.kbScaled }
   private static var keyGap: CGFloat { 6.kbScaled }
@@ -67,7 +79,8 @@ struct TypingKeyboardLayout: View {
   }
 
   private func letterKey(_ letter: String, width: CGFloat) -> some View {
-    KeyButton(
+    let variant = self.language == .arabic ? KeyboardLayouts.arabicLongPressVariants[letter] : nil
+    return KeyButton(
       content: .symbol(self.display(letter), fontSize: 20.kbScaled),
       fixedWidth: width,
       firesHaptic: true,
@@ -76,6 +89,10 @@ struct TypingKeyboardLayout: View {
       keyHeight: Self.rowHeight,
     ) {
       self.proxy.insertText(self.display(letter))
+    }
+    .onLongPressGesture(minimumDuration: 0.4) {
+      // Gboard-style variants: ئ hides under ي and لا under ل.
+      if let variant { self.proxy.insertText(variant) }
     }
   }
 
@@ -133,6 +150,8 @@ struct TypingKeyboardLayout: View {
         ) {
           KeyboardClipboard.refresh(into: self.keyboardState)
           self.keyboardState.showLLMActions = false
+          self.keyboardState.showEmojiPanel = false
+          self.keyboardState.showSnippetPanel = false
           self.keyboardState.showClipboardHistory.toggle()
         }
       }
@@ -146,6 +165,20 @@ struct TypingKeyboardLayout: View {
         keyHeight: Self.toolbarHeight,
       ) {
         self.toggleSnippetPanel()
+      }
+      KeyButton(
+        content: .systemImage("text.viewfinder"),
+        fixedWidth: 40.kbScaled,
+        fillOnPress: true,
+        firesHaptic: false,
+        fillColor: self.functionFill,
+        pressedFillColor: self.keyPressedFill,
+        keyHeight: Self.toolbarHeight,
+      ) {
+        // A keyboard extension has no camera, so scanning routes through the app —
+        // exactly like dictation does. The app opens on its Scan Text screen and the
+        // recognised text comes back through the same bridge dictation uses.
+        if let url = DeepLink.scanURL { self.proxy.openURL(url) }
       }
       KeyButton(
         content: .systemImage("gearshape"),
@@ -189,6 +222,7 @@ struct TypingKeyboardLayout: View {
     self.keyboardState.showEmojiPanel.toggle()
     if self.keyboardState.showEmojiPanel {
       self.keyboardState.showSnippetPanel = false
+      self.keyboardState.showClipboardHistory = false
     }
   }
 
@@ -196,6 +230,7 @@ struct TypingKeyboardLayout: View {
     self.keyboardState.showSnippetPanel.toggle()
     if self.keyboardState.showSnippetPanel {
       self.keyboardState.showEmojiPanel = false
+      self.keyboardState.showClipboardHistory = false
     }
   }
 
@@ -228,7 +263,11 @@ struct TypingKeyboardLayout: View {
       ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
         let isLast = index == rows.count - 1
         let showsShift = isLast && self.language == .english && !self.keyboardState.typingPunctuation
-        let extrasWidth = (showsShift ? 44.kbScaled + Self.keyGap : 0) + 44.kbScaled + Self.keyGap
+        // Only the last row carries extra keys (shift/delete). Earlier rows must NOT
+        // reserve that width: in 1.22.0 they did, and the reserved-but-empty space is
+        // exactly the blank gap Bola saw beside the first row. Rows now stretch the
+        // full width, edge to edge like Gboard.
+        let extrasWidth = isLast ? (showsShift ? 44.kbScaled + Self.keyGap : 0) + 44.kbScaled + Self.keyGap : 0
         let keyW = max(
           (width - extrasWidth - CGFloat(row.count - 1) * Self.keyGap - 6.kbScaled) / CGFloat(max(row.count, 1)),
           20.kbScaled,
@@ -349,6 +388,126 @@ struct TypingKeyboardLayout: View {
     .frame(height: Self.panelHeight)
   }
 
+
+  // MARK: - Clipboard panel
+
+  /// His saved clipboard: everything copied while the keyboard is in use, newest first.
+  /// Pinned items (📌) stay forever; unpinned history trims itself at 50. Tapping a text
+  /// item types it; tapping an image puts it back on the system clipboard — a keyboard
+  /// cannot insert an image into a text field — and says so.
+  private func clipboardPanel(width _: CGFloat) -> some View {
+    Group {
+      if self.keyboardState.clipboardEntries.isEmpty {
+        VStack(spacing: 6.kbScaled) {
+          Image(systemName: "doc.on.clipboard")
+            .font(.system(size: 22.kbScaled))
+            .foregroundStyle(.secondary)
+          Text("Nothing saved yet. Copy any text or screenshot while this keyboard is open and it will be kept here.")
+            .font(.system(size: 13.kbScaled))
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 24.kbScaled)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+      } else {
+        VStack(spacing: Self.keyGap) {
+          if let hint = self.clipboardHint {
+            Text(verbatim: hint)
+              .font(.system(size: 13.kbScaled, weight: .medium))
+              .foregroundStyle(.secondary)
+              .frame(maxWidth: .infinity)
+          }
+          ScrollView {
+            LazyVStack(spacing: Self.keyGap) {
+              ForEach(self.keyboardState.clipboardEntries) { item in
+                self.clipboardRow(item)
+              }
+            }
+            .padding(.horizontal, 3.kbScaled)
+          }
+        }
+      }
+    }
+    .frame(height: Self.panelHeight)
+  }
+
+  private func clipboardRow(_ item: ClipboardItem) -> some View {
+    HStack(spacing: 10.kbScaled) {
+      Button {
+        self.selectClipboardItem(item)
+      } label: {
+        HStack(spacing: 10.kbScaled) {
+          if item.kind == .image {
+            if let data = ClipboardHistory.imageData(for: item), let image = UIImage(data: data) {
+              Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+                .frame(width: 40.kbScaled, height: 40.kbScaled)
+                .clipShape(RoundedRectangle(cornerRadius: 6.kbScaled, style: .continuous))
+            } else {
+              Image(systemName: "photo")
+                .font(.system(size: 18.kbScaled))
+            }
+            Text("Image")
+              .font(.system(size: 14.kbScaled))
+              .foregroundStyle(.primary)
+          } else {
+            Text(verbatim: item.text ?? "")
+              .font(.system(size: 14.kbScaled))
+              .foregroundStyle(.primary)
+              .lineLimit(2)
+              .multilineTextAlignment(.leading)
+          }
+          Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+
+      Button {
+        ClipboardHistory.setPinned(!item.isPinned, id: item.id)
+        KeyboardClipboard.refresh(into: self.keyboardState)
+      } label: {
+        Image(systemName: item.isPinned ? "pin.fill" : "pin")
+          .font(.system(size: 15.kbScaled))
+          .foregroundStyle(item.isPinned ? Color.accentColor : .secondary)
+          .frame(width: 30.kbScaled, height: 30.kbScaled)
+      }
+      .buttonStyle(.plain)
+
+      Button {
+        ClipboardHistory.delete(id: item.id)
+        KeyboardClipboard.refresh(into: self.keyboardState)
+      } label: {
+        Image(systemName: "trash")
+          .font(.system(size: 15.kbScaled))
+          .foregroundStyle(.secondary)
+          .frame(width: 30.kbScaled, height: 30.kbScaled)
+      }
+      .buttonStyle(.plain)
+    }
+    .padding(.horizontal, 10.kbScaled)
+    .frame(maxWidth: .infinity)
+    .frame(minHeight: 52.kbScaled)
+    .background {
+      RoundedRectangle(cornerRadius: 10.kbScaled, style: .continuous)
+        .fill(self.keyFill)
+    }
+  }
+
+  private func selectClipboardItem(_ item: ClipboardItem) {
+    switch item.kind {
+    case .text:
+      self.keyboardState.showClipboardHistory = false
+      if let text = item.text { self.proxy.insertText(text) }
+    case .image:
+      if let data = ClipboardHistory.imageData(for: item), let image = UIImage(data: data) {
+        UIPasteboard.general.image = image
+        self.clipboardHint = String(localized: "Image copied — now paste it where you want it.")
+      }
+    }
+  }
+
   // MARK: - Bottom row
 
   private func bottomRow(width _: CGFloat) -> some View {
@@ -368,12 +527,6 @@ struct TypingKeyboardLayout: View {
         keyHeight: Self.bottomRowHeight,
       ) {
         self.keyboardState.typingPunctuation.toggle()
-      }
-
-      self.emojiCommaKey
-
-      if self.keyboardState.showsGlobeButton {
-        GlobeKey(fixedWidth: 42.kbScaled, fillColor: self.functionFill, keyHeight: Self.bottomRowHeight)
       }
 
       SpaceBarKey(
@@ -402,30 +555,6 @@ struct TypingKeyboardLayout: View {
       }
 
       self.returnKey
-    }
-  }
-
-  /// Tap types the comma for the current language; a long press opens the emoji panel.
-  /// This is the combined key in the bottom-left of the reference screenshot.
-  private var emojiCommaKey: some View {
-    HStack(spacing: 1.kbScaled) {
-      Image(systemName: "face.smiling")
-        .font(.system(size: 15.kbScaled))
-      Text(verbatim: self.language == .arabic ? "،" : ",")
-        .font(.system(size: 16.kbScaled, weight: .medium))
-    }
-    .foregroundStyle(.primary)
-    .frame(width: 46.kbScaled, height: Self.bottomRowHeight)
-    .background {
-      RoundedRectangle(cornerRadius: 10.kbScaled, style: .continuous)
-        .fill(self.functionFill)
-    }
-    .contentShape(Rectangle())
-    .onTapGesture {
-      self.proxy.insertText(self.language == .arabic ? "،" : ",")
-    }
-    .onLongPressGesture(minimumDuration: 0.35) {
-      self.toggleEmojiPanel()
     }
   }
 

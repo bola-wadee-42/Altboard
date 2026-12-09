@@ -42,8 +42,6 @@ struct SetupView: View {
   @AppStorage(SharedKey.appLanguage) private var selectedAppLanguage = defaultLanguage
   @AppStorage(SharedKey.hasUsableModel, store: UserDefaults(suiteName: AppGroup.identifier))
   private var hasUsableModel = false
-  @AppStorage(SharedKey.parakeetV3NeedsRedownload, store: UserDefaults(suiteName: AppGroup.identifier))
-  private var parakeetV3NeedsRedownload = false
   @SceneStorage(ModelTab.storageKey) private var modelsTab = ModelTab.speechRecognition
   @EnvironmentObject private var permissionService: PermissionService
   @EnvironmentObject private var pipTutorialService: PiPTutorialService
@@ -58,7 +56,7 @@ struct SetupView: View {
     if self.hasUsableModel {
       SetupDoneRow(title: "Download Speech Model", systemImage: "arrow.down.circle")
     } else {
-      let title: LocalizedStringKey = self.parakeetV3NeedsRedownload ? "Model Update Required" : "Download Speech Model"
+      let title: LocalizedStringKey = "Download Speech Model"
       Button {
         self.modelsTab = .speechRecognition
         self.showsModels = true
