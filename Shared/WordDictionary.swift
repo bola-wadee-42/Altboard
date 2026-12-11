@@ -9,11 +9,18 @@ import Foundation
 /// Filtered to 44,006 pure-Arabic-letter words, bundled as `arabic-words.txt`
 /// in frequency order (most frequent first).
 ///
-/// Performance is a hard requirement (the keyboard must never feel heavier):
-/// the list loads once, off the main thread; membership is a Set lookup;
-/// completions are a binary search over a sorted array plus a short walk;
-/// correction candidates come from deletion/transposition/letter-swap variants
-/// checked against the Set — never a scan of the whole list.
+/// Performance is a hard requirement (the keyboard must never feel heavier),
+/// and so is memory (1.26.0): this lives in the keyboard extension, whose
+/// jetsam limit on his 3 GB iPhone is the tightest budget in the app. The
+/// 1.25.x storage kept the same 44k words four times over — a Set, a sorted
+/// array, a rank dictionary and a normalised-form dictionary — roughly
+/// 6–7 MB of heap for a 519 KB file. Storage is now one sorted array plus
+/// two flat parallel arrays (frequency ranks, and a sorted normalised-key
+/// index), about 1.2 MB, and every lookup is a binary search over those.
+/// Membership used to be a Set hit; it is now ~16 short string compares,
+/// which the correction generator (a few dozen variants per call) does not
+/// feel. Behaviour — membership, completion order, correction order — is
+/// identical, pinned by the same unit tests.
 final class WordDictionary: @unchecked Sendable {
 
   /// The one Arabic dictionary the app and keyboard share.
@@ -24,7 +31,7 @@ final class WordDictionary: @unchecked Sendable {
   /// Builds a dictionary from words in frequency order (most frequent first).
   /// Used for the bundled list and directly by tests.
   init(wordsInFrequencyOrder words: [String]) {
-    self.install(words)
+    self.storage = Storage(wordsInFrequencyOrder: words)
     self.isLoaded = true
   }
 
@@ -42,8 +49,9 @@ final class WordDictionary: @unchecked Sendable {
     self.lock.unlock()
     DispatchQueue.global(qos: .userInitiated).async {
       let words = Self.readBundledWords()
-      self.install(words)
+      let storage = Storage(wordsInFrequencyOrder: words)
       self.lock.lock()
+      self.storage = storage
       self.isLoaded = true
       self.isLoading = false
       self.lock.unlock()
@@ -55,39 +63,13 @@ final class WordDictionary: @unchecked Sendable {
   /// Exact membership: the word as written is a dictionary word.
   func contains(_ word: String) -> Bool {
     guard self.isLoaded else { return false }
-    return self.wordSet.contains(word)
+    return self.snapshot.contains(word)
   }
 
   /// Completions for a partial word, most frequent first.
   func completions(forPrefix prefix: String, limit: Int = 6) -> [String] {
     guard prefix.count >= 2, self.isLoaded else { return [] }
-    let words = self.sortedWords
-    // Binary search for the first word >= prefix; every word carrying the
-    // prefix sits in one contiguous run from there.
-    var low = 0
-    var high = words.count
-    while low < high {
-      let mid = (low + high) / 2
-      if words[mid] < prefix {
-        low = mid + 1
-      } else {
-        high = mid
-      }
-    }
-    var matches: [String] = []
-    var index = low
-    while index < words.count, words[index].hasPrefix(prefix) {
-      if words[index] != prefix {
-        matches.append(words[index])
-      }
-      index += 1
-      if matches.count >= 40 { break }
-    }
-    return Array(
-      matches
-        .sorted { (self.frequencyRank[$0] ?? .max) < (self.frequencyRank[$1] ?? .max) }
-        .prefix(limit),
-    )
+    return self.snapshot.completions(forPrefix: prefix, limit: limit)
   }
 
   /// Correction candidates for a word that is NOT in the dictionary, best
@@ -97,53 +79,8 @@ final class WordDictionary: @unchecked Sendable {
   /// forms) — plus anything whose normalised form matches, so a word typed
   /// without its hamza still finds its dictionary spelling.
   func corrections(for word: String) -> [String] {
-    guard self.isLoaded, !self.wordSet.contains(word) else { return [] }
-    var candidates = Set<String>()
-
-    let normalized = Self.normalize(word)
-    if normalized != word, let matches = self.normalizedIndex[normalized] {
-      candidates.formUnion(matches)
-    }
-
-    let characters = Array(word)
-    // One deletion.
-    for index in characters.indices {
-      var variant = characters
-      variant.remove(at: index)
-      let candidate = String(variant)
-      if self.wordSet.contains(candidate) {
-        candidates.insert(candidate)
-      }
-    }
-    // One adjacent transposition.
-    if characters.count > 1 {
-      for index in 0..<(characters.count - 1) {
-        var variant = characters
-        variant.swapAt(index, index + 1)
-        let candidate = String(variant)
-        if self.wordSet.contains(candidate) {
-          candidates.insert(candidate)
-        }
-      }
-    }
-    // Arabic letter confusions, one position at a time.
-    for index in characters.indices {
-      for replacement in Self.confusionVariants(of: characters[index]) {
-        var variant = characters
-        variant[index] = replacement
-        let candidate = String(variant)
-        if self.wordSet.contains(candidate) {
-          candidates.insert(candidate)
-        }
-      }
-    }
-    candidates.remove(word)
-    return candidates.sorted { lhs, rhs in
-      let leftDistance = Self.editDistance(word, lhs)
-      let rightDistance = Self.editDistance(word, rhs)
-      if leftDistance != rightDistance { return leftDistance < rightDistance }
-      return (self.frequencyRank[lhs] ?? .max) < (self.frequencyRank[rhs] ?? .max)
-    }
+    guard self.isLoaded else { return [] }
+    return self.snapshot.corrections(for: word)
   }
 
   // MARK: - Normalisation
@@ -174,7 +111,7 @@ final class WordDictionary: @unchecked Sendable {
     return String(scalars)
   }
 
-  private static func confusionVariants(of character: Character) -> [Character] {
+  fileprivate static func confusionVariants(of character: Character) -> [Character] {
     switch character {
     case "ة": return ["ه"]
     case "ه": return ["ة"]
@@ -211,28 +148,172 @@ final class WordDictionary: @unchecked Sendable {
 
   // MARK: - Storage
 
-  private var wordSet = Set<String>()
-  private var sortedWords: [String] = []
-  private var frequencyRank: [String: Int] = [:]
-  private var normalizedIndex: [String: [String]] = [:]
+  /// One immutable snapshot of the list. Readers grab it under the lock and
+  /// then work lock-free; the background load swaps it in whole, so a lookup
+  /// can never observe a half-built index (the 1.25.x code mutated four
+  /// collections in place while the main thread could already be reading).
+  private struct Storage {
+
+    /// Every word, sorted. The only place word strings are stored.
+    let sortedWords: [String]
+    /// Frequency rank (0 = most frequent), parallel to `sortedWords`.
+    let ranks: [UInt32]
+    /// Normalised forms that differ from their word, sorted — 14,490 of the
+    /// 44,006 bundled words. Parallel to `normalizedWordIndices`.
+    let normalizedKeys: [String]
+    /// Index into `sortedWords` for each entry in `normalizedKeys`.
+    let normalizedWordIndices: [UInt32]
+
+    init(wordsInFrequencyOrder words: [String]) {
+      // Stable sort: among duplicate spellings the earliest (most frequent)
+      // occurrence stays first, matching the old rank dictionary's
+      // first-wins rule. The bundled list has no duplicates.
+      let pairs = words.enumerated()
+        .map { (word: $1, rank: UInt32($0)) }
+        .sorted { $0.word < $1.word }
+      self.sortedWords = pairs.map(\.word)
+      self.ranks = pairs.map(\.rank)
+
+      var normalized: [(key: String, index: UInt32)] = []
+      normalized.reserveCapacity(words.count / 3)
+      for (index, pair) in pairs.enumerated() {
+        let key = WordDictionary.normalize(pair.word)
+        if key != pair.word {
+          normalized.append((key: key, index: UInt32(index)))
+        }
+      }
+      normalized.sort { $0.key < $1.key }
+      self.normalizedKeys = normalized.map(\.key)
+      self.normalizedWordIndices = normalized.map(\.index)
+    }
+
+    /// First index whose word is >= `target` (the whole list is one
+    /// contiguous run per prefix from there).
+    private func lowerBound(of target: String) -> Int {
+      var low = 0
+      var high = self.sortedWords.count
+      while low < high {
+        let mid = (low + high) / 2
+        if self.sortedWords[mid] < target {
+          low = mid + 1
+        } else {
+          high = mid
+        }
+      }
+      return low
+    }
+
+    /// Index of the word, or nil. Duplicates resolve to the first (most
+    /// frequent) occurrence.
+    private func index(of word: String) -> Int? {
+      let index = self.lowerBound(of: word)
+      guard index < self.sortedWords.count, self.sortedWords[index] == word else {
+        return nil
+      }
+      return index
+    }
+
+    func contains(_ word: String) -> Bool {
+      self.index(of: word) != nil
+    }
+
+    private func rank(of word: String) -> UInt32 {
+      self.index(of: word).map { self.ranks[$0] } ?? .max
+    }
+
+    func completions(forPrefix prefix: String, limit: Int) -> [String] {
+      var matches: [(word: String, rank: UInt32)] = []
+      var index = self.lowerBound(of: prefix)
+      while index < self.sortedWords.count, self.sortedWords[index].hasPrefix(prefix) {
+        if self.sortedWords[index] != prefix {
+          matches.append((word: self.sortedWords[index], rank: self.ranks[index]))
+        }
+        index += 1
+        if matches.count >= 40 { break }
+      }
+      return matches
+        .sorted { $0.rank < $1.rank }
+        .prefix(limit)
+        .map(\.word)
+    }
+
+    func corrections(for word: String) -> [String] {
+      guard !self.contains(word) else { return [] }
+      var candidates = Set<String>()
+
+      let normalized = WordDictionary.normalize(word)
+      if normalized != word {
+        var index = self.normalizedLowerBound(of: normalized)
+        while index < self.normalizedKeys.count, self.normalizedKeys[index] == normalized {
+          candidates.insert(self.sortedWords[Int(self.normalizedWordIndices[index])])
+          index += 1
+        }
+      }
+
+      let characters = Array(word)
+      // One deletion.
+      for position in characters.indices {
+        var variant = characters
+        variant.remove(at: position)
+        let candidate = String(variant)
+        if self.contains(candidate) {
+          candidates.insert(candidate)
+        }
+      }
+      // One adjacent transposition.
+      if characters.count > 1 {
+        for position in 0..<(characters.count - 1) {
+          var variant = characters
+          variant.swapAt(position, position + 1)
+          let candidate = String(variant)
+          if self.contains(candidate) {
+            candidates.insert(candidate)
+          }
+        }
+      }
+      // Arabic letter confusions, one position at a time.
+      for position in characters.indices {
+        for replacement in WordDictionary.confusionVariants(of: characters[position]) {
+          var variant = characters
+          variant[position] = replacement
+          let candidate = String(variant)
+          if self.contains(candidate) {
+            candidates.insert(candidate)
+          }
+        }
+      }
+      candidates.remove(word)
+      return candidates.sorted { lhs, rhs in
+        let leftDistance = WordDictionary.editDistance(word, lhs)
+        let rightDistance = WordDictionary.editDistance(word, rhs)
+        if leftDistance != rightDistance { return leftDistance < rightDistance }
+        return self.rank(of: lhs) < self.rank(of: rhs)
+      }
+    }
+
+    private func normalizedLowerBound(of target: String) -> Int {
+      var low = 0
+      var high = self.normalizedKeys.count
+      while low < high {
+        let mid = (low + high) / 2
+        if self.normalizedKeys[mid] < target {
+          low = mid + 1
+        } else {
+          high = mid
+        }
+      }
+      return low
+    }
+  }
+
+  private var storage = Storage(wordsInFrequencyOrder: [])
   private var isLoading = false
   private let lock = NSLock()
 
-  private func install(_ words: [String]) {
-    self.wordSet = Set(words)
-    self.sortedWords = words.sorted()
-    self.frequencyRank = Dictionary(
-      words.enumerated().map { ($1, $0) },
-      uniquingKeysWith: { first, _ in first },
-    )
-    var index: [String: [String]] = [:]
-    for word in words {
-      let key = Self.normalize(word)
-      if key != word {
-        index[key, default: []].append(word)
-      }
-    }
-    self.normalizedIndex = index
+  private var snapshot: Storage {
+    self.lock.lock()
+    defer { self.lock.unlock() }
+    return self.storage
   }
 
   private static func readBundledWords() -> [String] {

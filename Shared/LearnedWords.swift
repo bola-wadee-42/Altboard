@@ -27,6 +27,10 @@ final class LearnedWords {
     self.entries = settings.learnedWordEntries
   }
 
+  /// Bumped on every write, so caches keyed on learned words (the
+  /// suggestion engine's memo) can tell their answers went stale.
+  private(set) var version = 0
+
   func isLearned(_ word: String) -> Bool {
     (self.entries[Self.key(for: word)]?.count ?? 0) >= Self.learningThreshold
   }
@@ -77,8 +81,30 @@ final class LearnedWords {
   }
 
   private func persist() {
+    self.version += 1
+    self.pruneIfNeeded()
     self.settings.learnedWordEntries = self.entries
   }
+
+  /// Stability guard (1.26.0): the store is re-encoded to UserDefaults on
+  /// every word commit and scanned on every keystroke, so it must not grow
+  /// without bound over months of typing. Past the cap, only unlearned
+  /// counters (count below the learning threshold — words he has not
+  /// actually taught it yet) are dropped, lowest first. A learned word is
+  /// never pruned.
+  private func pruneIfNeeded() {
+    guard self.entries.count > Self.maximumEntries else { return }
+    let excess = self.entries.count - Self.maximumEntries
+    let droppable = self.entries
+      .filter { $0.value.count < Self.learningThreshold }
+      .sorted { $0.value.count < $1.value.count }
+      .prefix(excess)
+    for (key, _) in droppable {
+      self.entries.removeValue(forKey: key)
+    }
+  }
+
+  private static let maximumEntries = 6000
 
   private let settings: SharedSettings
   private var entries: [String: LearnedWordEntry]

@@ -44,6 +44,10 @@ final class KeyboardViewController: UIInputViewController {
 
   override func viewDidLoad() {
     super.viewDidLoad()
+    // Extension-process evidence (1.26.0): if iOS jetsams this keyboard
+    // mid-typing, the trace shows the footprint it died at. See KeyboardTrace.
+    KeyboardTrace.add("kb load")
+    Self.lastLoggedFootprintMB = ProcessFootprint.residentMB()
     KeyboardMetrics.refreshScale()
     self.keyboardState.bootstrapLayoutSettings()
     Self.activeInstance = self
@@ -58,6 +62,7 @@ final class KeyboardViewController: UIInputViewController {
 
   override func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
+    Self.logFootprintIfMoved("kb appear")
     Self.activeInstance = self
     KeyboardMetrics.refreshScale()
     if self.hostingController == nil {
@@ -77,9 +82,31 @@ final class KeyboardViewController: UIInputViewController {
 
   override func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
+    Self.logFootprintIfMoved("kb hide")
     if !self.keyboardState.isRecording, !self.keyboardState.isProcessing {
       self.keyboardState.stopLevelPolling()
     }
+  }
+
+  /// The extension is being squeezed (1.26.0): record it with the footprint
+  /// that provoked it, then shed every convenience cache before iOS
+  /// decides to kill the keyboard and fall back to Apple's.
+  override func didReceiveMemoryWarning() {
+    super.didReceiveMemoryWarning()
+    KeyboardTrace.add("kb MEMORY WARNING")
+    Self.lastLoggedFootprintMB = ProcessFootprint.residentMB()
+    self.keyboardState.shedCaches()
+  }
+
+  /// Appearance logging, throttled to material footprint moves (>= 5 MB)
+  /// so the 40-line trace covers days of use, not one busy hour.
+  private static var lastLoggedFootprintMB = 0
+
+  private static func logFootprintIfMoved(_ event: String) {
+    let footprint = ProcessFootprint.residentMB()
+    guard abs(footprint - self.lastLoggedFootprintMB) >= 5 else { return }
+    self.lastLoggedFootprintMB = footprint
+    KeyboardTrace.add(event)
   }
 
   func insertTranscribedText() {

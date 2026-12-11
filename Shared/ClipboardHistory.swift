@@ -41,8 +41,27 @@ enum ClipboardHistory {
         ClipboardItem(id: UUID(), kind: .text, text: $0, imageFileName: nil, imageHash: nil, isPinned: false, createdAt: Date())
       }
     }
-    return (try? JSONDecoder().decode([ClipboardItem].self, from: data)) ?? []
+    // Decode cache (1.26.0): this runs on every keyboard appearance and
+    // panel open, and 50 entries of up to 4,000 characters is a JSON decode
+    // worth not repeating when the stored bytes have not changed. The
+    // comparison is a memcmp; a write from either process changes the bytes
+    // and misses the cache, so the list can never go stale.
+    self.cacheLock.lock()
+    if let cached = self.cachedEntries, cached.data == data {
+      self.cacheLock.unlock()
+      return cached.entries
+    }
+    self.cacheLock.unlock()
+    let decoded = (try? JSONDecoder().decode([ClipboardItem].self, from: data)) ?? []
+    self.cacheLock.lock()
+    self.cachedEntries = (data: data, entries: decoded)
+    self.cacheLock.unlock()
+    return decoded
   }
+
+  // Guarded by cacheLock on every access.
+  private nonisolated(unsafe) static var cachedEntries: (data: Data, entries: [ClipboardItem])?
+  private static let cacheLock = NSLock()
 
   /// Text-only view kept for the standard/extended layouts' clipboard bar.
   static func items(defaults: UserDefaults? = nil) -> [String] {

@@ -36,6 +36,11 @@ enum KeyboardDiagnostics {
     lines.append("lastError=\(settings.lastDictationError ?? "none")")
     lines.append("trace:")
     lines.append(DictationTrace.text())
+    // The extension's own lifecycle/memory record (1.26.0): the footprint
+    // line above measures this host app, never the keyboard process whose
+    // jetsam limit decides whether typing survives.
+    lines.append("kbTrace:")
+    lines.append(KeyboardTrace.text())
     return lines.joined(separator: "\n")
   }
 

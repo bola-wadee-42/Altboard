@@ -482,6 +482,11 @@ struct SharedSettings {
     nonmutating set { self.defaults.set(newValue, forKey: SharedKey.dictationTrace) }
   }
 
+  var keyboardTrace: [String] {
+    get { self.defaults.stringArray(forKey: SharedKey.keyboardTrace) ?? [] }
+    nonmutating set { self.defaults.set(newValue, forKey: SharedKey.keyboardTrace) }
+  }
+
   var dictationCleanupOptions: DictationCleanup.Options {
     // Settled behaviour (1.25.1): dictation returns what he said, with only the light
     // end punctuation on top. Every word-changing cleanup — spoken commands, filler

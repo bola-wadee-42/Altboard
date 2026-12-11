@@ -23,9 +23,13 @@ enum DictationTrace {
     return lines.isEmpty ? "none" : lines.joined(separator: "\n")
   }
 
+  private static let formatter: DateFormatter = {
+    let value = DateFormatter()
+    value.dateFormat = "HH:mm:ss"
+    return value
+  }()
+
   private static func stamp() -> String {
-    let formatter = DateFormatter()
-    formatter.dateFormat = "HH:mm:ss"
-    return formatter.string(from: Date())
+    self.formatter.string(from: Date())
   }
 }

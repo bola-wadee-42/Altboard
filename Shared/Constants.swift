@@ -201,6 +201,7 @@ enum SharedKey {
   static let whisperPromptBiasingEnabled = "whisperPromptBiasingEnabled"
   static let lastDictationError = "lastDictationError"
   static let dictationTrace = "dictationTrace"
+  static let keyboardTrace = "keyboardTrace"
   static let typingLanguage = "typingLanguage"
   static let typingModeEnabled = "typingModeEnabled"
   static let autocorrectEnabled = "autocorrectEnabled"

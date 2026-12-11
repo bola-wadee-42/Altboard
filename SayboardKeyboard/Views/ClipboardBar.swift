@@ -25,7 +25,14 @@ enum KeyboardClipboard {
         // Screenshots and copied photos land here too: a keyboard cannot watch the
         // pasteboard in the background, so capture happens whenever the keyboard is
         // opened or the clipboard button is tapped.
-        if pasteboard.hasImages, let image = pasteboard.image, let data = image.pngData() {
+        //
+        // 1.26.0: take the pasteboard's encoded bytes as they are. The old
+        // path decoded the full image and re-encoded it to PNG on the main
+        // actor — for a screenshot that is a multi-megabyte bitmap plus a
+        // PNG encode, a visible hang and a memory spike inside the
+        // extension's tight jetsam budget, every time he copied a photo and
+        // opened the keyboard.
+        if pasteboard.hasImages, let data = Self.pasteboardImageData(pasteboard) {
           ClipboardHistory.recordImage(data: data)
         }
       }
@@ -40,6 +47,19 @@ enum KeyboardClipboard {
     if items != state.clipboardItems {
       state.clipboardItems = items
     }
+  }
+
+  /// The encoded image bytes already on the pasteboard, in the order he is
+  /// most likely to have put them there. Nil when the pasteboard holds an
+  /// image in some other representation only — capture then skips it rather
+  /// than paying a full decode/re-encode in the extension.
+  private static func pasteboardImageData(_ pasteboard: UIPasteboard) -> Data? {
+    for type in ["public.png", "public.jpeg", "public.tiff"] {
+      if let data = pasteboard.data(forPasteboardType: type), !data.isEmpty {
+        return data
+      }
+    }
+    return nil
   }
 
   @MainActor

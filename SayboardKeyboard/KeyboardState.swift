@@ -3,6 +3,16 @@ import Foundation
 import QuartzCore
 import SwiftUI
 
+/// The suggestion strip's state, isolated from KeyboardState (1.26.0) so a
+/// keystroke re-renders only the strip, never the keys. Written only from
+/// key handlers, never during a render, and only when values actually
+/// change.
+@MainActor
+final class SuggestionBarState: ObservableObject {
+  @Published var currentWord = ""
+  @Published var currentSuggestions: [String] = []
+}
+
 @MainActor
 final class KeyboardState: ObservableObject {
 
@@ -55,20 +65,30 @@ final class KeyboardState: ObservableObject {
   @Published var showEmojiPanel = false
   @Published var showSnippetPanel = false
   @Published var showToolsPanel = false
-  /// Typing suggestions (1.25.0): the word currently being typed and the bar's
-  /// items for it (up to three, possibly including the word itself as the
-  /// "keep my word" entry). Written only from key handlers, never during a
-  /// render, and only when they actually change.
-  @Published var currentWord = ""
-  @Published var currentSuggestions: [String] = []
+  /// Typing suggestions (1.25.0), split into their own observable object in
+  /// 1.26.0: the word being typed and the bar's items change on EVERY
+  /// keystroke, and while they lived on KeyboardState each change
+  /// re-rendered the whole keyboard — every key, the toolbar, the bottom
+  /// row. Now only the strip above the toolbar observes them, so a
+  /// keystroke re-renders the strip and nothing else.
+  let suggestionBar = SuggestionBarState()
   /// The typing suggestion engine: bundled Arabic dictionary + his learned
   /// words + iOS's text checker for English. Typing only — dictation inserts
   /// never pass through it.
   let suggestionEngine = SuggestionEngine(
     arabic: .arabic,
     learned: LearnedWords(),
-    englishProvider: TextCheckerWordProvider(),
+    // Created lazily on first English word (1.26.0), not at keyboard load.
+    englishProviderFactory: { TextCheckerWordProvider() },
   )
+
+  /// Memory-warning response (1.26.0): drop every cache that is a pure
+  /// convenience before iOS decides the extension is expendable.
+  func shedCaches() {
+    self.suggestionEngine.shedCaches()
+    ClipboardThumbnail.shedCache()
+  }
+
   /// The app-Settings switches for the typing features, mirrored in refresh().
   var autocorrectEnabled = true
   var suggestionBarEnabled = true
@@ -114,65 +134,82 @@ final class KeyboardState: ObservableObject {
   }
 
   func bootstrapLayoutSettings() {
-    self.settings.synchronize()
-    self.keyboardKind = self.settings.typingModeEnabled ? .typing : self.settings.keyboardKind
+    // No synchronize() before reading (1.26.0): the shared defaults are
+    // served current by cfprefsd, and the legacy flush could stall the
+    // main thread inside the keyboard's opening animation. Write-side
+    // synchronize() calls in the dictation handshake are untouched.
+    self.publish(\.keyboardKind, self.settings.typingModeEnabled ? .typing : self.settings.keyboardKind)
     // Arabic first, every time the keyboard opens: he writes Arabic, English is the exception.
     // A language he saved by swiping in an earlier session must not greet him on the next one;
     // the spacebar swipe still switches for the rest of the current session (and refresh()
     // below keeps that in-session choice, because the swipe writes the same setting).
     self.typingLanguage = .arabic
     self.settings.typingLanguage = .arabic
-    self.keyboardHapticsEnabled = self.settings.keyboardHapticsEnabled
+    self.publish(\.keyboardHapticsEnabled, self.settings.keyboardHapticsEnabled)
+  }
+
+  /// Assign a published mirror only when it actually changed (1.26.0):
+  /// @Published fires on every assignment, changed or not, and refresh()
+  /// mirrors ~25 values on every appearance — that was ~25 whole-keyboard
+  /// re-renders before the first key could be tapped.
+  private func publish<Value: Equatable>(
+    _ keyPath: ReferenceWritableKeyPath<KeyboardState, Value>,
+    _ value: Value,
+  ) {
+    if self[keyPath: keyPath] != value {
+      self[keyPath: keyPath] = value
+    }
   }
 
   func refresh() {
-    self.settings.synchronize()
-    let prevRec = self.isRecording
-    let prevSession = self.isSessionActive
-    self.isRecording = self.settings.isRecording
-    self.isSessionActive = self.settings.isSessionActive
-    if self.isRecording, !self.isSessionActive {
-      self.isRecording = false
+    // Read-side synchronize() removed (1.26.0) — see bootstrapLayoutSettings.
+    var recording = self.settings.isRecording
+    let sessionActive = self.settings.isSessionActive
+    if recording, !sessionActive {
+      recording = false
       self.settings.isRecording = false
     }
-    self.isProcessing = false
-    self.isModelLoading = self.settings.isModelLoading
-    self.hasPreparedModelOnce = self.settings.hasPreparedModelOnce
-    self.hasSharedChannel = AppGroup.containerURL != nil
+    self.publish(\.isRecording, recording)
+    self.publish(\.isSessionActive, sessionActive)
+    self.publish(\.isProcessing, false)
+    self.publish(\.isModelLoading, self.settings.isModelLoading)
+    self.publish(\.hasPreparedModelOnce, self.settings.hasPreparedModelOnce)
+    self.publish(\.hasSharedChannel, AppGroup.containerURL != nil)
     if self.hasSharedChannel {
       // The channel is back (e.g. he reinstalled through a signer that entitles
       // the group): the notice has nothing left to warn about.
-      self.showSharedChannelNotice = false
+      self.publish(\.showSharedChannelNotice, false)
     }
-    self.isMicrophoneAuthorized = self.settings.isMicrophoneAuthorized
-    self.useCustomSpaceBar = self.settings.useCustomSpaceBar
-    self.keyboardKind = self.settings.typingModeEnabled ? .typing : self.settings.keyboardKind
-    self.typingLanguage = self.settings.typingLanguage
+    self.publish(\.isMicrophoneAuthorized, self.settings.isMicrophoneAuthorized)
+    self.publish(\.useCustomSpaceBar, self.settings.useCustomSpaceBar)
+    self.publish(\.keyboardKind, self.settings.typingModeEnabled ? .typing : self.settings.keyboardKind)
+    self.publish(\.typingLanguage, self.settings.typingLanguage)
     let selectedVariant = self.settings.selectedVariant
-    self.selectedVariantSupportsTranslation = selectedVariant.supportsTranslation
-    self.selectedVariantSpecializesForNeuralEngine = selectedVariant.specializesForNeuralEngine()
+    self.publish(\.selectedVariantSupportsTranslation, selectedVariant.supportsTranslation)
+    self.publish(
+      \.selectedVariantSpecializesForNeuralEngine,
+      selectedVariant.specializesForNeuralEngine(),
+    )
     if !selectedVariant.supportsTranslation {
-      self.isTranslationMode = false
+      self.publish(\.isTranslationMode, false)
       self.settings.isTranslationMode = false
     }
-    if self.isRecording != prevRec || self.isSessionActive != prevSession { }
-    self.hasUsableLLMModel = self.settings.hasUsableLLMModel
-    self.isLLMProcessing = self.settings.isLLMProcessing
-    self.llmEnabled = self.settings.llmEnabled
-    self.llmCustomPrompts = self.settings.llmCustomPrompts
-    self.defaultLLMActionSelection = self.settings.defaultLLMActionSelection
-    self.longPressLLMAction = self.settings.longPressLLMAction
-    self.disabledLLMActions = self.settings.disabledLLMActions
-    self.showGlobeKey = self.settings.showGlobeKey
-    self.needsInputModeSwitchKey = self.settings.needsInputModeSwitchKey
-    self.keyboardHapticsEnabled = self.settings.keyboardHapticsEnabled
-    self.keyboardSizeScale = self.settings.keyboardSizeScale
+    self.publish(\.hasUsableLLMModel, self.settings.hasUsableLLMModel)
+    self.publish(\.isLLMProcessing, self.settings.isLLMProcessing)
+    self.publish(\.llmEnabled, self.settings.llmEnabled)
+    self.publish(\.llmCustomPrompts, self.settings.llmCustomPrompts)
+    self.publish(\.defaultLLMActionSelection, self.settings.defaultLLMActionSelection)
+    self.publish(\.longPressLLMAction, self.settings.longPressLLMAction)
+    self.publish(\.disabledLLMActions, self.settings.disabledLLMActions)
+    self.publish(\.showGlobeKey, self.settings.showGlobeKey)
+    self.publish(\.needsInputModeSwitchKey, self.settings.needsInputModeSwitchKey)
+    self.publish(\.keyboardHapticsEnabled, self.settings.keyboardHapticsEnabled)
+    self.publish(\.keyboardSizeScale, self.settings.keyboardSizeScale)
     self.autocorrectEnabled = self.settings.autocorrectEnabled
     self.suggestionBarEnabled = self.settings.suggestionBarEnabled
     self.suggestionEngine.warmUp()
-    self.snippets = self.settings.snippets.filter(\.isEnabled)
+    self.publish(\.snippets, self.settings.snippets.filter(\.isEnabled))
     self.checkDiskSpace()
-    let _ = self.displayLink != nil
   }
 
   func syncModelLoading() {
@@ -238,7 +275,7 @@ final class KeyboardState: ObservableObject {
   private var staleLevelDetected = false
 
   private func checkDiskSpace() {
-    self.isLowDiskSpace = DiskSpace.isLow()
+    self.publish(\.isLowDiskSpace, DiskSpace.isLow())
   }
 
   private func pollAudioLevel() {

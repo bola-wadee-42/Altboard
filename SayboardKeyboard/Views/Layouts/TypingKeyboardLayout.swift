@@ -52,7 +52,12 @@ struct TypingKeyboardLayout: View {
   private func typingColumn(width: CGFloat) -> some View {
     let contentWidth = width - 2 * Self.edgeInset
     return VStack(spacing: Self.spacing) {
-      self.stripArea
+      SuggestionStripView(
+        proxy: self.proxy,
+        keyboardState: self.keyboardState,
+        onTapSuggestion: { self.tapSuggestion($0) },
+        onEmojiInserted: { self.refreshSuggestions() },
+      )
       self.toolbar
       if self.keyboardState.showClipboardHistory {
         self.clipboardPanel
@@ -78,7 +83,6 @@ struct TypingKeyboardLayout: View {
   private static var edgeInset: CGFloat { 3.kbScaled }
   private static var spacing: CGFloat { 6.kbScaled }
   private static var keyGap: CGFloat { 6.kbScaled }
-  private static var stripHeight: CGFloat { 32.kbScaled }
   private static var toolbarHeight: CGFloat { 45.kbScaled }
   private static var numberRowHeight: CGFloat { 42.kbScaled }
   private static var rowHeight: CGFloat { 44.kbScaled }
@@ -144,79 +148,6 @@ struct TypingKeyboardLayout: View {
     return letter.uppercased()
   }
 
-  // MARK: - Strip area: suggestions while typing, emoji otherwise
-
-  /// The strip above the toolbar is contextual (1.25.0): while he is in the
-  /// middle of a word it carries the suggestion bar; the rest of the time it
-  /// is the frequent-emoji strip it has always been. Same height either way,
-  /// so the keyboard never jumps.
-  @ViewBuilder
-  private var stripArea: some View {
-    if self.shouldShowSuggestions {
-      self.suggestionBar
-    } else {
-      self.emojiStrip
-    }
-  }
-
-  private var shouldShowSuggestions: Bool {
-    self.keyboardState.suggestionBarEnabled
-      && !self.keyboardState.currentSuggestions.isEmpty
-      && !self.keyboardState.showToolsPanel
-      && !self.keyboardState.showEmojiPanel
-      && !self.keyboardState.showSnippetPanel
-      && !self.keyboardState.showClipboardHistory
-  }
-
-  private var suggestionBar: some View {
-    HStack(spacing: 0) {
-      ForEach(Array(self.keyboardState.currentSuggestions.enumerated()), id: \.offset) { index, item in
-        if index > 0 {
-          Divider()
-            .frame(height: 18.kbScaled)
-        }
-        Button {
-          self.tapSuggestion(item)
-        } label: {
-          Text(verbatim: item)
-            .font(.system(
-              size: 16.kbScaled,
-              weight: item == self.keyboardState.currentWord ? .regular : .semibold,
-            ))
-            .foregroundStyle(item == self.keyboardState.currentWord ? .secondary : .primary)
-            .lineLimit(1)
-            .frame(maxWidth: .infinity)
-            .frame(height: Self.stripHeight)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-      }
-    }
-    .frame(height: Self.stripHeight)
-  }
-
-  // MARK: - Emoji strip
-
-  /// The emojis he reaches for, one tap away above the toolbar, as in the reference screenshot.
-  private var emojiStrip: some View {
-    ScrollView(.horizontal, showsIndicators: false) {
-      HStack(spacing: 2.kbScaled) {
-        ForEach(KeyboardLayouts.frequentEmoji, id: \.self) { emoji in
-          Button {
-            self.proxy.insertText(emoji)
-            self.refreshSuggestions()
-          } label: {
-            Text(verbatim: emoji)
-              .font(.system(size: 22.kbScaled))
-              .frame(width: 38.kbScaled, height: Self.stripHeight)
-          }
-          .buttonStyle(.plain)
-        }
-      }
-    }
-    .frame(height: Self.stripHeight)
-  }
-
   // MARK: - Suggestions & autocorrect plumbing
 
   /// Recompute the bar for the word now in front of the caret. Called from key
@@ -225,14 +156,14 @@ struct TypingKeyboardLayout: View {
   private func refreshSuggestions() {
     let state = self.keyboardState
     guard state.suggestionBarEnabled, !self.proxy.autocorrectSuppressed() else {
-      if !state.currentSuggestions.isEmpty { state.currentSuggestions = [] }
-      if !state.currentWord.isEmpty { state.currentWord = "" }
+      if !state.suggestionBar.currentSuggestions.isEmpty { state.suggestionBar.currentSuggestions = [] }
+      if !state.suggestionBar.currentWord.isEmpty { state.suggestionBar.currentWord = "" }
       return
     }
     let word = SuggestionEngine.currentWord(in: self.proxy.textBeforeInput())
-    if state.currentWord != word { state.currentWord = word }
+    if state.suggestionBar.currentWord != word { state.suggestionBar.currentWord = word }
     guard word.count >= 2 else {
-      if !state.currentSuggestions.isEmpty { state.currentSuggestions = [] }
+      if !state.suggestionBar.currentSuggestions.isEmpty { state.suggestionBar.currentSuggestions = [] }
       return
     }
     var items = Array(state.suggestionEngine.suggestions(for: word).prefix(3))
@@ -242,7 +173,7 @@ struct TypingKeyboardLayout: View {
       if items.count >= 3 { items.removeLast() }
       items.insert(word, at: min(1, items.count))
     }
-    if state.currentSuggestions != items { state.currentSuggestions = items }
+    if state.suggestionBar.currentSuggestions != items { state.suggestionBar.currentSuggestions = items }
   }
 
   /// A word just ended (space, sentence punctuation, return). This is the one
@@ -268,7 +199,7 @@ struct TypingKeyboardLayout: View {
 
   private func tapSuggestion(_ item: String) {
     let state = self.keyboardState
-    let word = state.currentWord
+    let word = state.suggestionBar.currentWord
     guard !word.isEmpty else { return }
     if item == word {
       // "Keep my word": teach it on the spot and move on.
@@ -701,7 +632,7 @@ struct TypingKeyboardLayout: View {
       } label: {
         HStack(spacing: 10.kbScaled) {
           if item.kind == .image {
-            if let data = ClipboardHistory.imageData(for: item), let image = UIImage(data: data) {
+            if let image = ClipboardThumbnail.image(for: item) {
               Image(uiImage: image)
                 .resizable()
                 .scaledToFill()
@@ -895,5 +826,101 @@ struct TypingKeyboardLayout: View {
       Spacer(minLength: 0)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+}
+
+/// The contextual strip above the toolbar, isolated as its own view in
+/// 1.26.0: it is the ONLY part of the typing keyboard that observes
+/// SuggestionBarState, so a keystroke re-renders this strip alone instead
+/// of every key. While he is mid-word it carries the suggestion bar; the
+/// rest of the time it is the frequent-emoji strip. Same height either
+/// way, so the keyboard never jumps.
+private struct SuggestionStripView: View {
+
+  let proxy: KeyboardProxy
+  @ObservedObject var keyboardState: KeyboardState
+  @ObservedObject var suggestionBar: SuggestionBarState
+  let onTapSuggestion: (String) -> Void
+  let onEmojiInserted: () -> Void
+
+  init(
+    proxy: KeyboardProxy,
+    keyboardState: KeyboardState,
+    onTapSuggestion: @escaping (String) -> Void,
+    onEmojiInserted: @escaping () -> Void,
+  ) {
+    self.proxy = proxy
+    self.keyboardState = keyboardState
+    self.suggestionBar = keyboardState.suggestionBar
+    self.onTapSuggestion = onTapSuggestion
+    self.onEmojiInserted = onEmojiInserted
+  }
+
+  private static var height: CGFloat { 32.kbScaled }
+
+  var body: some View {
+    if self.shouldShowSuggestions {
+      self.suggestionBarView
+    } else {
+      self.emojiStrip
+    }
+  }
+
+  private var shouldShowSuggestions: Bool {
+    self.keyboardState.suggestionBarEnabled
+      && !self.suggestionBar.currentSuggestions.isEmpty
+      && !self.keyboardState.showToolsPanel
+      && !self.keyboardState.showEmojiPanel
+      && !self.keyboardState.showSnippetPanel
+      && !self.keyboardState.showClipboardHistory
+  }
+
+  private var suggestionBarView: some View {
+    HStack(spacing: 0) {
+      ForEach(Array(self.suggestionBar.currentSuggestions.enumerated()), id: \.offset) { index, item in
+        if index > 0 {
+          Divider()
+            .frame(height: 18.kbScaled)
+        }
+        Button {
+          self.onTapSuggestion(item)
+        } label: {
+          Text(verbatim: item)
+            .font(.system(
+              size: 16.kbScaled,
+              weight: item == self.suggestionBar.currentWord ? .regular : .semibold,
+            ))
+            .foregroundStyle(item == self.suggestionBar.currentWord ? .secondary : .primary)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity)
+            .frame(height: Self.height)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+      }
+    }
+    .frame(height: Self.height)
+  }
+
+  // MARK: - Emoji strip
+
+  /// The emojis he reaches for, one tap away above the toolbar, as in the reference screenshot.
+  private var emojiStrip: some View {
+    ScrollView(.horizontal, showsIndicators: false) {
+      HStack(spacing: 2.kbScaled) {
+        ForEach(KeyboardLayouts.frequentEmoji, id: \.self) { emoji in
+          Button {
+            self.proxy.insertText(emoji)
+            self.onEmojiInserted()
+          } label: {
+            Text(verbatim: emoji)
+              .font(.system(size: 22.kbScaled))
+              .frame(width: 38.kbScaled, height: Self.height)
+          }
+          .buttonStyle(.plain)
+        }
+      }
+    }
+    .frame(height: Self.height)
   }
 }

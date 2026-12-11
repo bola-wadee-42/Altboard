@@ -32,10 +32,34 @@ final class SuggestionEngine {
     arabic: WordDictionary,
     learned: LearnedWords,
     englishProvider: WordSuggestionProvider? = nil,
+    englishProviderFactory: (@MainActor () -> WordSuggestionProvider)? = nil,
   ) {
     self.arabic = arabic
     self.learnedStore = learned
     self.englishProvider = englishProvider
+    self.englishProviderFactory = englishProviderFactory
+  }
+
+  /// The English provider, created on first English use when a factory was
+  /// given (1.26.0): UITextChecker talks to the system spell service, and an
+  /// Arabic-first keyboard should not pay its setup — or hold its caches —
+  /// in the extension until he actually types English.
+  private func resolvedEnglishProvider() -> WordSuggestionProvider? {
+    if let englishProvider { return englishProvider }
+    guard let englishProviderFactory else { return nil }
+    let provider = englishProviderFactory()
+    self.englishProvider = provider
+    return provider
+  }
+
+  /// Drop every session cache (1.26.0). Called on a memory warning: the
+  /// caches are conveniences, never state, and the extension's jetsam limit
+  /// is worth more than a saved lookup.
+  func shedCaches() {
+    self.knownCache.removeAll()
+    self.completionCache.removeAll()
+    self.guessCache.removeAll()
+    self.suggestionsMemo = nil
   }
 
   func warmUp() {
@@ -68,7 +92,7 @@ final class SuggestionEngine {
     if let cached = self.knownCache[word] { return cached }
     let known = Self.isArabicWord(word)
       ? self.arabic.contains(word)
-      : (self.englishProvider?.isKnownWord(word) ?? false)
+      : (self.resolvedEnglishProvider()?.isKnownWord(word) ?? false)
     if self.knownCache.count > 2_000 { self.knownCache.removeAll() }
     self.knownCache[word] = known
     return known
@@ -82,6 +106,17 @@ final class SuggestionEngine {
   /// is still spelling out is not drowned in guesses.
   func suggestions(for word: String) -> [String] {
     guard word.count >= 2 else { return [] }
+    // One-entry memo (1.26.0): the bar recomputes on every key handler, and
+    // the same word is asked about again after deletes, panel toggles and
+    // suggestion taps. Keyed on the learned-words version too, so teaching
+    // a word can never be served a stale answer.
+    if let memo = self.suggestionsMemo,
+       memo.word == word,
+       memo.learnedVersion == self.learnedStore.version,
+       memo.dictionaryLoaded == self.arabic.isLoaded
+    {
+      return memo.result
+    }
     var result: [String] = []
     func appendUnique(_ candidates: [String]) {
       for candidate in candidates where candidate != word && !result.contains(candidate) {
@@ -94,13 +129,20 @@ final class SuggestionEngine {
       if result.count < 2, !self.arabic.contains(word) {
         appendUnique(self.arabic.corrections(for: word))
       }
-    } else if let provider = self.englishProvider {
+    } else if let provider = self.resolvedEnglishProvider() {
       appendUnique(self.cachedCompletions(from: provider, for: word))
       if result.count < 2, !self.isKnown(word) {
         appendUnique(self.cachedGuesses(from: provider, for: word))
       }
     }
-    return Array(result.prefix(4))
+    let trimmed = Array(result.prefix(4))
+    self.suggestionsMemo = (
+      word: word,
+      learnedVersion: self.learnedStore.version,
+      dictionaryLoaded: self.arabic.isLoaded,
+      result: trimmed,
+    )
+    return trimmed
   }
 
   // MARK: - Autocorrect
@@ -131,7 +173,7 @@ final class SuggestionEngine {
       return Self.matchCapitalization(of: word, to: best)
     }
 
-    guard let provider = self.englishProvider else { return nil }
+    guard let provider = self.resolvedEnglishProvider() else { return nil }
     guard let best = self.cachedGuesses(from: provider, for: word).first else { return nil }
     let distance = WordDictionary.editDistance(word.lowercased(), best.lowercased())
     guard distance <= 2 || best.lowercased().hasPrefix(word.lowercased()) else { return nil }
@@ -164,6 +206,9 @@ final class SuggestionEngine {
   private func cachedCompletions(from provider: WordSuggestionProvider, for word: String) -> [String] {
     if let cached = self.completionCache[word] { return cached }
     let result = provider.completions(forPartialWord: word)
+    // Bounded like knownCache (1.26.0): these two caches used to grow for
+    // the whole keyboard session, one entry per distinct partial word.
+    if self.completionCache.count > 500 { self.completionCache.removeAll() }
     self.completionCache[word] = result
     return result
   }
@@ -171,13 +216,16 @@ final class SuggestionEngine {
   private func cachedGuesses(from provider: WordSuggestionProvider, for word: String) -> [String] {
     if let cached = self.guessCache[word] { return cached }
     let result = provider.guesses(forWord: word)
+    if self.guessCache.count > 500 { self.guessCache.removeAll() }
     self.guessCache[word] = result
     return result
   }
 
   private let arabic: WordDictionary
   private let learnedStore: LearnedWords
-  private let englishProvider: WordSuggestionProvider?
+  private var englishProvider: WordSuggestionProvider?
+  private let englishProviderFactory: (@MainActor () -> WordSuggestionProvider)?
+  private var suggestionsMemo: (word: String, learnedVersion: Int, dictionaryLoaded: Bool, result: [String])?
   private var completionCache: [String: [String]] = [:]
   private var guessCache: [String: [String]] = [:]
   private var knownCache: [String: Bool] = [:]
