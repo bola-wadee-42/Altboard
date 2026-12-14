@@ -90,6 +90,9 @@ struct KeyboardProxy {
   /// True in fields where suggestions and autocorrect must stay out of the way:
   /// email/URL fields and password or one-time-code fields.
   let autocorrectSuppressed: () -> Bool
+  /// The host field's capitalization wish (1.28.0), for English
+  /// auto-capitalization. Read from key handlers, never on render.
+  let capitalizationMode: () -> CapitalizationMode
   let advanceToNextInputMode: () -> Void
   let openURL: (URL) -> Void
   let startDictation: () -> Void

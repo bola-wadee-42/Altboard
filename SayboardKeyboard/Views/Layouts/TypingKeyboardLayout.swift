@@ -132,7 +132,15 @@ struct TypingKeyboardLayout: View {
       pressedFillColor: self.keyPressedFill,
       keyHeight: Self.rowHeight,
       coordinator: self.keyboardState.keyPressCoordinator,
-      onInsert: { self.typeKey(base) },
+      onInsert: {
+        self.typeKey(base)
+        // One-shot shift spends itself on this letter (1.28.0);
+        // caps lock stays. Arabic never shifts.
+        if self.language == .english {
+          self.keyboardState.shiftState =
+            ShiftLogic.letterTyped(state: self.keyboardState.shiftState)
+        }
+      },
       onLongPressVariant: variant.map { variant in
         { self.replaceWithVariant(base: base, variant: variant) }
       },
@@ -189,13 +197,29 @@ struct TypingKeyboardLayout: View {
   /// actually changed, so fast typing does not pay for redundant renders.
   private func refreshSuggestions() {
     let state = self.keyboardState
+    self.updateAutoCapitalization()
     guard state.suggestionBarEnabled, !self.proxy.autocorrectSuppressed() else {
       if !state.suggestionBar.currentSuggestions.isEmpty { state.suggestionBar.currentSuggestions = [] }
       if !state.suggestionBar.currentWord.isEmpty { state.suggestionBar.currentWord = "" }
       return
     }
-    let word = SuggestionEngine.currentWord(in: self.proxy.textBeforeInput())
+    let context = self.proxy.textBeforeInput()
+    let word = SuggestionEngine.currentWord(in: context)
     if state.suggestionBar.currentWord != word { state.suggestionBar.currentWord = word }
+    if word.isEmpty {
+      // Between words (1.28.0): offer the words he usually says next,
+      // learned from his own typing pairs. No predictions, no bar —
+      // the emoji strip keeps its place.
+      let predictions = (context?.hasSuffix(" ") == true)
+        ? state.suggestionEngine.bigrams.predictions(
+          after: SuggestionEngine.previousWord(in: context),
+        )
+        : []
+      if state.suggestionBar.currentSuggestions != predictions {
+        state.suggestionBar.currentSuggestions = predictions
+      }
+      return
+    }
     guard word.count >= 2 else {
       if !state.suggestionBar.currentSuggestions.isEmpty { state.suggestionBar.currentSuggestions = [] }
       return
@@ -210,32 +234,91 @@ struct TypingKeyboardLayout: View {
     if state.suggestionBar.currentSuggestions != items { state.suggestionBar.currentSuggestions = items }
   }
 
+  /// Arm one-shot shift at an English sentence start (1.28.0). Only
+  /// from off, so caps lock and a manual un-shift are never fought;
+  /// Arabic has no case and is never touched.
+  private func updateAutoCapitalization() {
+    let state = self.keyboardState
+    guard self.language == .english, state.shiftState == .off else { return }
+    if ShiftLogic.shouldAutoShift(
+      contextBefore: self.proxy.textBeforeInput(),
+      mode: self.proxy.capitalizationMode(),
+      enabled: state.autoCapitalizationEnabled,
+    ) {
+      state.shiftState = .oneShot
+    }
+  }
+
   /// A word just ended (space, sentence punctuation, return). This is the one
   /// moment autocorrect may act: replace the word with the single clear
   /// correction, if there is one — and remember the swap so an immediate
   /// backspace puts his own word back. Otherwise an unknown word is counted
   /// toward his personal dictionary.
+  ///
+  /// 1.28.0: before autocorrect, a snippet trigger or an iOS text
+  /// replacement shortcut expands instead (he typed it on purpose —
+  /// autocorrect must never get there first), and the word pair is
+  /// recorded for next-word prediction.
   private func commitCurrentWord(separator: String) {
     let state = self.keyboardState
-    let word = SuggestionEngine.currentWord(in: self.proxy.textBeforeInput())
+    let context = self.proxy.textBeforeInput()
+    let word = SuggestionEngine.currentWord(in: context)
     guard word.count >= 2 else { return }
-    if
+    let previous = SuggestionEngine.previousWord(in: context)
+    var finalWord = word
+    if !self.proxy.autocorrectSuppressed(), let expansion = self.expansion(for: word) {
+      self.proxy.replaceTextBeforeInput(word.count, expansion)
+      state.pendingAutocorrect = (
+        original: word, replacement: expansion, separator: separator, teachOnUndo: false,
+      )
+      finalWord = expansion
+    } else if
       state.autocorrectEnabled,
       !self.proxy.autocorrectSuppressed(),
       let correction = state.suggestionEngine.autocorrect(for: word)
     {
       self.proxy.replaceTextBeforeInput(word.count, correction)
-      state.pendingAutocorrect = (original: word, replacement: correction, separator: separator)
+      state.pendingAutocorrect = (
+        original: word, replacement: correction, separator: separator, teachOnUndo: true,
+      )
+      finalWord = correction
     } else if !state.suggestionEngine.isKnown(word) {
       state.suggestionEngine.learned.recordUse(of: word)
     }
+    if !previous.isEmpty {
+      state.suggestionEngine.bigrams.record(previous: previous, next: finalWord)
+    }
+  }
+
+  /// What a finished word expands to, if anything: his snippet
+  /// triggers first (with {date}/{time} variables), then his iOS
+  /// text-replacement shortcuts from the supplementary lexicon.
+  private func expansion(for word: String) -> String? {
+    if let snippet = self.keyboardState.snippets.first(where: {
+      $0.trigger.lowercased() == word.lowercased()
+    }) {
+      return SnippetVariables.expand(snippet.replacement)
+    }
+    return self.keyboardState.suggestionEngine.supplementary.expansion(forShortcut: word)
   }
 
   private func tapSuggestion(_ item: String) {
     self.noteTextChange()
     let state = self.keyboardState
     let word = state.suggestionBar.currentWord
-    guard !word.isEmpty else { return }
+    if word.isEmpty {
+      // A next-word prediction (1.28.0): insert it whole, with its
+      // space, and record the pair he just confirmed.
+      let previous = SuggestionEngine.previousWord(in: self.proxy.textBeforeInput())
+      self.proxy.insertText(item)
+      self.proxy.insertSpace()
+      if !previous.isEmpty {
+        state.suggestionEngine.bigrams.record(previous: previous, next: item)
+      }
+      state.pendingAutocorrect = nil
+      self.refreshSuggestions()
+      return
+    }
     if item == word {
       // "Keep my word": teach it on the spot and move on.
       state.suggestionEngine.learned.learnImmediately(word)
@@ -263,7 +346,9 @@ struct TypingKeyboardLayout: View {
         pending.replacement.count + pending.separator.count,
         pending.original,
       )
-      state.suggestionEngine.learned.learnImmediately(pending.original)
+      if pending.teachOnUndo {
+        state.suggestionEngine.learned.learnImmediately(pending.original)
+      }
       state.pendingAutocorrect = nil
     } else {
       state.pendingAutocorrect = nil
@@ -499,6 +584,9 @@ struct TypingKeyboardLayout: View {
             self.proxy.insertText(key)
             self.refreshSuggestions()
           },
+          onLongPressVariant: KeyboardLayouts.numberLongPressVariants[key].map { variant in
+            { self.replaceWithVariant(base: key, variant: variant) }
+          },
         )
       }
     }
@@ -542,9 +630,17 @@ struct TypingKeyboardLayout: View {
     }
   }
 
+  /// Shift (1.28.0): tap arms one capital, quick double-tap locks
+  /// caps, tap again releases. The icon says which state he is in.
   private var shiftKey: some View {
     KeyButton(
-      content: .systemImage(self.keyboardState.isShifted ? "shift.fill" : "shift"),
+      content: .systemImage(
+        switch self.keyboardState.shiftState {
+        case .off: "shift"
+        case .oneShot: "shift.fill"
+        case .capsLock: "capslock.fill"
+        },
+      ),
       fixedWidth: 44.kbScaled,
       fillOnPress: true,
       firesHaptic: false,
@@ -552,7 +648,13 @@ struct TypingKeyboardLayout: View {
       pressedFillColor: self.keyPressedFill,
       keyHeight: Self.rowHeight,
     ) {
-      self.keyboardState.isShifted.toggle()
+      let now = Date().timeIntervalSinceReferenceDate
+      self.keyboardState.shiftState = ShiftLogic.tapped(
+        state: self.keyboardState.shiftState,
+        now: now,
+        lastTapAt: self.keyboardState.lastShiftTapAt,
+      )
+      self.keyboardState.lastShiftTapAt = now
     }
   }
 
@@ -564,6 +666,7 @@ struct TypingKeyboardLayout: View {
         ForEach(KeyboardLayouts.emoji, id: \.self) { emoji in
           Button {
             self.noteTextChange()
+            self.keyboardState.recordEmojiUse(emoji)
             self.proxy.insertText(emoji)
             self.refreshSuggestions()
           } label: {
@@ -600,7 +703,7 @@ struct TypingKeyboardLayout: View {
               Button {
                 self.noteTextChange()
                 self.keyboardState.showSnippetPanel = false
-                self.proxy.insertText(snippet.replacement)
+                self.proxy.insertText(SnippetVariables.expand(snippet.replacement))
                 self.refreshSuggestions()
               } label: {
                 HStack(spacing: 10.kbScaled) {
@@ -790,6 +893,10 @@ struct TypingKeyboardLayout: View {
           let next = self.language.next
           self.keyboardState.typingLanguage = next
           SharedSettings().typingLanguage = next
+          // Shift is an English-only idea; switching away clears it,
+          // switching back re-arms auto-capitalization if due.
+          self.keyboardState.shiftState = .off
+          self.refreshSuggestions()
         },
         fillColor: self.keyFill,
         pressedFillColor: self.keyPressedFill,
@@ -959,13 +1066,22 @@ private struct SuggestionStripView: View {
 
   // MARK: - Emoji strip
 
-  /// The emojis he reaches for, one tap away above the toolbar, as in the reference screenshot.
+  /// The emojis he reaches for, one tap away above the toolbar, as in
+  /// the reference screenshot. 1.28.0: his own recent emojis lead,
+  /// the built-in favourites fill the rest.
   private var emojiStrip: some View {
     ScrollView(.horizontal, showsIndicators: false) {
       HStack(spacing: 2.kbScaled) {
-        ForEach(KeyboardLayouts.frequentEmoji, id: \.self) { emoji in
+        ForEach(
+          RecentEmoji.stripOrder(
+            recents: self.suggestionBar.recentEmoji,
+            defaults: KeyboardLayouts.frequentEmoji,
+          ),
+          id: \.self,
+        ) { emoji in
           Button {
             self.keyboardState.keyPressCoordinator.nextGeneration()
+            self.keyboardState.recordEmojiUse(emoji)
             self.proxy.insertText(emoji)
             self.onEmojiInserted()
           } label: {

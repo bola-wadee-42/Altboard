@@ -33,12 +33,24 @@ final class SuggestionEngine {
     learned: LearnedWords,
     englishProvider: WordSuggestionProvider? = nil,
     englishProviderFactory: (@MainActor () -> WordSuggestionProvider)? = nil,
+    bigrams: LearnedBigrams = LearnedBigrams(),
   ) {
     self.arabic = arabic
     self.learnedStore = learned
     self.englishProvider = englishProvider
     self.englishProviderFactory = englishProviderFactory
+    self.bigramStore = bigrams
   }
+
+  /// His iOS supplementary lexicon (1.28.0): contact names and text
+  /// replacement shortcuts, fetched by the view controller once per
+  /// appearance. Names suggest and are never autocorrected; shortcuts
+  /// expand on space through the layout's commit path.
+  var supplementary: SupplementaryLexicon = .empty {
+    didSet { self.suggestionsMemo = nil }
+  }
+
+  var bigrams: LearnedBigrams { self.bigramStore }
 
   /// The English provider, created on first English use when a factory was
   /// given (1.26.0): UITextChecker talks to the system spell service, and an
@@ -82,6 +94,22 @@ final class SuggestionEngine {
     return String(characters.reversed())
   }
 
+  /// The word before the current one, for bigram learning/prediction
+  /// (1.28.0): strip the current word and any separators in front of
+  /// the caret, then take the word that remains. Empty at text start.
+  static func previousWord(in contextBefore: String?) -> String {
+    guard let contextBefore, !contextBefore.isEmpty else { return "" }
+    var rest = Substring(contextBefore)
+    let current = Self.currentWord(in: contextBefore)
+    if !current.isEmpty {
+      rest = rest.dropLast(current.count)
+    }
+    while let last = rest.last, !DeleteRepeat.isWordCharacter(last) {
+      rest = rest.dropLast()
+    }
+    return Self.currentWord(in: String(rest))
+  }
+
   // MARK: - Knowledge
 
   /// A word counts as known — and is therefore never autocorrected — when it
@@ -89,6 +117,7 @@ final class SuggestionEngine {
   /// store. English words are known when iOS's checker knows them.
   func isKnown(_ word: String) -> Bool {
     if self.learnedStore.isLearned(word) { return true }
+    if self.supplementary.isKnown(word) { return true }
     if let cached = self.knownCache[word] { return cached }
     let known = Self.isArabicWord(word)
       ? self.arabic.contains(word)
@@ -124,6 +153,7 @@ final class SuggestionEngine {
       }
     }
     appendUnique(self.learnedStore.completions(forPrefix: word, limit: 3))
+    appendUnique(self.supplementary.completions(forPrefix: word, limit: 3))
     if Self.isArabicWord(word) {
       appendUnique(self.arabic.completions(forPrefix: word, limit: 6))
       if result.count < 2, !self.arabic.contains(word) {
@@ -223,6 +253,7 @@ final class SuggestionEngine {
 
   private let arabic: WordDictionary
   private let learnedStore: LearnedWords
+  private let bigramStore: LearnedBigrams
   private var englishProvider: WordSuggestionProvider?
   private let englishProviderFactory: (@MainActor () -> WordSuggestionProvider)?
   private var suggestionsMemo: (word: String, learnedVersion: Int, dictionaryLoaded: Bool, result: [String])?

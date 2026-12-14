@@ -11,6 +11,9 @@ import SwiftUI
 final class SuggestionBarState: ObservableObject {
   @Published var currentWord = ""
   @Published var currentSuggestions: [String] = []
+  /// Emojis he tapped, most recent first (1.28.0) — strip state, so
+  /// recording one re-renders the strip alone, never the keys.
+  @Published var recentEmoji: [String] = []
 }
 
 @MainActor
@@ -60,7 +63,12 @@ final class KeyboardState: ObservableObject {
   @Published var keyboardHapticsEnabled = true
   @Published var keyboardKind = KeyboardKind.standard
   @Published var typingLanguage = TypingLanguage.arabic
-  @Published var isShifted = false
+  /// English shift (1.28.0): one-shot, caps lock on double-tap, and
+  /// auto-armed at sentence starts. See ShiftLogic.
+  @Published var shiftState = ShiftState.off
+  var isShifted: Bool { self.shiftState.isShifted }
+  /// When shift was last tapped, for the caps-lock double-tap window.
+  var lastShiftTapAt: TimeInterval?
   @Published var typingPunctuation = false
   @Published var showEmojiPanel = false
   @Published var showSnippetPanel = false
@@ -89,9 +97,19 @@ final class KeyboardState: ObservableObject {
     ClipboardThumbnail.shedCache()
   }
 
+  /// One emoji use (1.28.0): promote it in the strip and persist the
+  /// order. Strip state only — the keys never re-render for this.
+  func recordEmojiUse(_ emoji: String) {
+    let updated = RecentEmoji.recording(emoji, into: self.suggestionBar.recentEmoji)
+    guard updated != self.suggestionBar.recentEmoji else { return }
+    self.suggestionBar.recentEmoji = updated
+    self.settings.recentEmoji = updated
+  }
+
   /// The app-Settings switches for the typing features, mirrored in refresh().
   var autocorrectEnabled = true
   var suggestionBarEnabled = true
+  var autoCapitalizationEnabled = true
   /// Capture the clipboard on keyboard appearance (1.27.0): off unless he
   /// enabled «حفظ الحافظة تلقائيًا» in the app's Settings. Off means the
   /// pasteboard is read only when he opens the clipboard panel, so iOS
@@ -103,9 +121,15 @@ final class KeyboardState: ObservableObject {
   /// it went down (see CharacterKeyPress). Not @Published — it must
   /// never trigger a render.
   let keyPressCoordinator = KeyPressCoordinator()
-  /// The last autocorrection applied, for backspace-to-undo: verified against
-  /// the document context before it is honoured, so a stale record is harmless.
-  var pendingAutocorrect: (original: String, replacement: String, separator: String)?
+  /// The last automatic replacement applied (autocorrection, snippet
+  /// trigger or lexicon shortcut expansion — 1.28.0), for
+  /// backspace-to-undo: verified against the document context before
+  /// it is honoured, so a stale record is harmless. Undoing an
+  /// autocorrection teaches the original word; undoing an expansion
+  /// must not (the trigger was never a word he meant literally).
+  var pendingAutocorrect: (
+    original: String, replacement: String, separator: String, teachOnUndo: Bool
+  )?
   /// The current keyboard size choice, mirrored from the App Group setting so the
   /// in-keyboard size control can show it — and so changing it re-renders the
   /// layout at the new scale.
@@ -218,7 +242,12 @@ final class KeyboardState: ObservableObject {
     self.publish(\.keyboardSizeScale, self.settings.keyboardSizeScale)
     self.autocorrectEnabled = self.settings.autocorrectEnabled
     self.suggestionBarEnabled = self.settings.suggestionBarEnabled
+    self.autoCapitalizationEnabled = self.settings.autoCapitalizationEnabled
     self.clipboardAutoCaptureEnabled = self.settings.clipboardAutoCaptureEnabled
+    let recents = self.settings.recentEmoji
+    if self.suggestionBar.recentEmoji != recents {
+      self.suggestionBar.recentEmoji = recents
+    }
     self.suggestionEngine.warmUp()
     self.publish(\.snippets, self.settings.snippets.filter(\.isEnabled))
     self.checkDiskSpace()

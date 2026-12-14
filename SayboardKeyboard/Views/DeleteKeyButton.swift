@@ -39,24 +39,40 @@ struct DeleteKeyButton: View {
   @State private var isPressed = false
   @State private var feedbackCount = 0
   @State private var repeater = DeleteRepeater()
+  /// This press already swipe-deleted a word (1.28.0): release must
+  /// not also tap-delete a character.
+  @State private var didSwipeDelete = false
 
   private var pressGesture: some Gesture {
     DragGesture(minimumDistance: 0)
-      .onChanged { _ in
-        guard !self.isPressed else { return }
-        self.isPressed = true
-        self.repeater.start(
-          onCharacter: self.onDeleteCharacter,
-          onWord: self.onDeleteWord,
-          onStageChange: { self.feedbackCount &+= 1 },
-        )
+      .onChanged { value in
+        if !self.isPressed {
+          self.isPressed = true
+          self.didSwipeDelete = false
+          self.repeater.start(
+            onCharacter: self.onDeleteCharacter,
+            onWord: self.onDeleteWord,
+            onStageChange: { self.feedbackCount &+= 1 },
+          )
+        }
+        // Swipe left off the key: delete the previous word now,
+        // instead of holding through the repeat stages (1.28.0).
+        if SwipeDelete.shouldFire(
+          translationX: value.translation.width,
+          alreadyFired: self.didSwipeDelete,
+        ) {
+          self.didSwipeDelete = true
+          self.repeater.cancel()
+          self.feedbackCount &+= 1
+          self.onDeleteWord()
+        }
       }
       .onEnded { _ in
         guard self.isPressed else { return }
         self.isPressed = false
         let didRepeat = self.repeater.didRepeat
         self.repeater.cancel()
-        if !didRepeat {
+        if !didRepeat, !self.didSwipeDelete {
           // A plain tap: one character, on release — the same feel the old
           // Button-based key had.
           self.feedbackCount &+= 1

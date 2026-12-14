@@ -250,6 +250,35 @@ struct SharedSettings {
     }
   }
 
+  /// His learned next-word pairs (1.28.0): previous word (lowercased)
+  /// to the words he typed after it, with counts. See LearnedBigrams.
+  var learnedBigramEntries: [String: [String: Int]] {
+    get {
+      guard let data = defaults.data(forKey: SharedKey.learnedBigrams) else { return [:] }
+      return (try? JSONDecoder().decode([String: [String: Int]].self, from: data)) ?? [:]
+    }
+    nonmutating set {
+      if newValue.isEmpty {
+        defaults.removeObject(forKey: SharedKey.learnedBigrams)
+      } else {
+        defaults.set(try? JSONEncoder().encode(newValue), forKey: SharedKey.learnedBigrams)
+      }
+    }
+  }
+
+  /// Emojis he tapped, most recent first (1.28.0). See RecentEmoji.
+  var recentEmoji: [String] {
+    get { defaults.stringArray(forKey: SharedKey.recentEmoji) ?? [] }
+    nonmutating set { defaults.set(newValue, forKey: SharedKey.recentEmoji) }
+  }
+
+  /// English sentence-start capitalization (1.28.0): on unless he
+  /// turns it off in the app's Settings → Keyboard.
+  var autoCapitalizationEnabled: Bool {
+    get { self.boolDefaultingTrue(SharedKey.autoCapitalizationEnabled) }
+    nonmutating set { defaults.set(newValue, forKey: SharedKey.autoCapitalizationEnabled) }
+  }
+
   var alsoCopyToClipboard: Bool {
     get { self.defaults.bool(forKey: SharedKey.alsoCopyToClipboard) }
     nonmutating set { defaults.set(newValue, forKey: SharedKey.alsoCopyToClipboard) }

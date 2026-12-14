@@ -78,6 +78,24 @@ final class KeyboardViewController: UIInputViewController {
     saveHostBundleId()
     self.keyboardState.syncOnboardingPractice(hostProcessID: self.hostProcess?.pid)
     self.hasDeferredAppearanceInsert = true
+    self.fetchSupplementaryLexicon()
+  }
+
+  /// His contact names and iOS text-replacement shortcuts (1.28.0),
+  /// fetched once per appearance. The system hands these to any
+  /// keyboard, Full Access or not; they feed suggestions and shortcut
+  /// expansion in the typing layout. Failure or an empty lexicon
+  /// simply leaves the engine as it was.
+  private func fetchSupplementaryLexicon() {
+    self.requestSupplementaryLexicon { [weak self] lexicon in
+      let entries = lexicon.entries.map {
+        SupplementaryLexicon.Entry(userInput: $0.userInput, documentText: $0.documentText)
+      }
+      Task { @MainActor [weak self] in
+        self?.keyboardState.suggestionEngine.supplementary =
+          SupplementaryLexicon(entries: entries)
+      }
+    }
   }
 
   override func viewWillDisappear(_ animated: Bool) {
@@ -513,6 +531,15 @@ extension KeyboardViewController {
         }
         let contentType = proxy.textContentType
         return contentType == .password || contentType == .newPassword || contentType == .oneTimeCode
+      },
+      capitalizationMode: { [weak self] in
+        switch self?.textDocumentProxy.autocapitalizationType {
+        case .none: .none
+        case .words: .words
+        case .allCharacters: .allCharacters
+        case .sentences, nil: .sentences
+        @unknown default: .sentences
+        }
       },
       advanceToNextInputMode: { [weak self] in
         self?.advanceToNextInputMode()

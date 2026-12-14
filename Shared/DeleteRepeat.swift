@@ -85,3 +85,19 @@ enum DeleteRepeat {
     character.unicodeScalars.allSatisfy { CharacterSet.whitespaces.contains($0) }
   }
 }
+
+/// Swipe-left on the delete key deletes the previous word (1.28.0,
+/// feature harvest — Gboard gesture): a quick leftward flick while the
+/// finger is on delete, instead of holding through the repeat stages.
+/// Pure decision so it is unit-testable; the key view owns the gesture.
+enum SwipeDelete {
+
+  /// Points of leftward travel before the swipe counts. Deliberately
+  /// wider than a key so a sloppy tap or the start of a hold never
+  /// triggers it.
+  static let threshold: CGFloat = 44
+
+  static func shouldFire(translationX: CGFloat, alreadyFired: Bool) -> Bool {
+    !alreadyFired && translationX <= -Self.threshold
+  }
+}

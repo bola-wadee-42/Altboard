@@ -23,10 +23,19 @@ is no account, no server, no subscription, and dictation never locks.
   dictation), with a personal learned-words dictionary: words you use repeatedly —
   names especially — are learned and suggested; undoing a correction teaches it
   instantly. Both can be toggled in the app under Settings → Keyboard.
-- **Clipboard history** with pinning (captured when the keyboard opens and when you
-  tap the clipboard button — iOS gives extensions no background monitoring).
-- **Snippets**, **Scan Text** (OCR into the current field), an **emoji strip**, a
-  **number row**, and a **keyboard size control** (0.85 / 1.0 / 1.15 / 1.3).
+- **Clipboard history** with pinning (captured when you open the clipboard
+  panel — auto-capture on keyboard open is an opt-in setting, off by default,
+  because reading the pasteboard unprompted makes iOS ask "Allow Paste"
+  again and again).
+- **Snippets** (type the trigger and a space to expand it, `{date}`/`{time}`
+  variables included), **Scan Text** (OCR into the current field), a
+  **recent-emoji strip** that learns your order, a **number row** (hold a
+  digit for its Arabic-Indic form ١٢٣), and a **keyboard size control**
+  (0.85 / 1.0 / 1.15 / 1.3).
+- **Next-word prediction** from your own typed word pairs, **contact names
+  and iOS text-replacement shortcuts** in the suggestion bar, English
+  **auto-capitalization** with one-shot shift and double-tap caps lock, and
+  **swipe-left on delete** to delete the previous word.
 - **Tools panel** (grid button): Emoji, Clipboard, Snippets, Scan Text, Settings,
   Size. Staged hold-delete: characters, then faster characters, then whole words.
 - Dark rounded keys, wide spacebar labelled العربية, big blue circular return key.

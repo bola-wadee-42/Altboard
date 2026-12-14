@@ -27,6 +27,11 @@ struct KeyboardSettingsView: View {
         Text("Double tapping the space bar will insert a period followed by a space.")
       }
       Section {
+        Toggle("Auto-Capitalization", isOn: self.$autoCapitalizationEnabled)
+      } footer: {
+        Text("English sentence starts capitalize themselves. Tap shift for one capital, double-tap it for caps lock. Arabic is never changed.")
+      }
+      Section {
         Toggle("Suggestions", isOn: self.$suggestionBarEnabled)
         Toggle("Autocorrect", isOn: self.$autocorrectEnabled)
       } footer: {
@@ -62,6 +67,8 @@ struct KeyboardSettingsView: View {
   private var needsInputModeSwitchKey = true
   @AppStorage(SharedKey.periodShortcutEnabled, store: UserDefaults(suiteName: AppGroup.identifier))
   private var periodShortcutEnabled = true
+  @AppStorage(SharedKey.autoCapitalizationEnabled, store: UserDefaults(suiteName: AppGroup.identifier))
+  private var autoCapitalizationEnabled = true
   @AppStorage(SharedKey.autocorrectEnabled, store: UserDefaults(suiteName: AppGroup.identifier))
   private var autocorrectEnabled = true
   @AppStorage(SharedKey.suggestionBarEnabled, store: UserDefaults(suiteName: AppGroup.identifier))
