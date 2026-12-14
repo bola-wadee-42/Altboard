@@ -63,12 +63,23 @@ struct TypingKeyboardLayout: View {
   private func typingColumn(width: CGFloat) -> some View {
     let contentWidth = width - 2 * Self.edgeInset
     return VStack(spacing: Self.spacing) {
-      SuggestionStripView(
-        proxy: self.proxy,
-        keyboardState: self.keyboardState,
-        onTapSuggestion: { self.tapSuggestion($0) },
-        onEmojiInserted: { self.refreshSuggestions() },
-      )
+      // Outcome messages render in the strip slot (1.29.0, B5): the
+      // typing layout is Bola's default, and dictation outcomes were
+      // previously visible only in the standard/extended layouts.
+      // Same height as the strip, so the keyboard never jumps.
+      if let outcome = self.keyboardState.dictationOutcome {
+        DictationOutcomeLabel(outcome: outcome, compact: true) {
+          self.keyboardState.dictationOutcome = nil
+        }
+        .frame(height: 32.kbScaled)
+      } else {
+        SuggestionStripView(
+          proxy: self.proxy,
+          keyboardState: self.keyboardState,
+          onTapSuggestion: { self.tapSuggestion($0) },
+          onEmojiInserted: { self.refreshSuggestions() },
+        )
+      }
       self.toolbar
       if self.keyboardState.showClipboardHistory {
         self.clipboardPanel
@@ -584,9 +595,9 @@ struct TypingKeyboardLayout: View {
             self.proxy.insertText(key)
             self.refreshSuggestions()
           },
-          onLongPressVariant: KeyboardLayouts.numberLongPressVariants[key].map { variant in
-            { self.replaceWithVariant(base: key, variant: variant) }
-          },
+          // No long-press variant on digits (1.29.0): Bola does not
+          // want Arabic-Indic digits on the number row.
+          onLongPressVariant: nil,
         )
       }
     }

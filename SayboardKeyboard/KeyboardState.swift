@@ -21,6 +21,12 @@ final class KeyboardState: ObservableObject {
 
   @Published var isRecording = false
   @Published var isProcessing = false
+  /// An in-keyboard dictation session owns the recording UI (1.29.0,
+  /// B2): refresh() must not mirror the app session's shared flags
+  /// over it, and level polling stays off — the session drives
+  /// audioLevel directly. Set/cleared by the view controller with
+  /// session ownership.
+  var dictationOwnedLocally = false
   @Published var isSessionActive = false
   @Published var isModelLoading = false
   @Published var hasPreparedModelOnce = false
@@ -198,16 +204,24 @@ final class KeyboardState: ObservableObject {
 
   func refresh() {
     // Read-side synchronize() removed (1.26.0) — see bootstrapLayoutSettings.
-    var recording = self.settings.isRecording
-    let sessionActive = self.settings.isSessionActive
-    if recording, !sessionActive {
-      recording = false
-      self.settings.isRecording = false
+    if self.dictationOwnedLocally {
+      // B2: an in-keyboard session owns isRecording/isProcessing/
+      // audioLevel locally; the shared flags belong to the app
+      // session and must not overwrite the panel mid-dictation.
+      // Opening-state reset is likewise skipped — the recording
+      // panel is the state.
+    } else {
+      var recording = self.settings.isRecording
+      let sessionActive = self.settings.isSessionActive
+      if recording, !sessionActive {
+        recording = false
+        self.settings.isRecording = false
+      }
+      self.publish(\.isRecording, recording)
+      self.publish(\.isSessionActive, sessionActive)
+      self.publish(\.isProcessing, false)
+      self.publish(\.isModelLoading, self.settings.isModelLoading)
     }
-    self.publish(\.isRecording, recording)
-    self.publish(\.isSessionActive, sessionActive)
-    self.publish(\.isProcessing, false)
-    self.publish(\.isModelLoading, self.settings.isModelLoading)
     self.publish(\.hasPreparedModelOnce, self.settings.hasPreparedModelOnce)
     self.publish(\.hasSharedChannel, AppGroup.containerURL != nil)
     if self.hasSharedChannel {
@@ -218,7 +232,9 @@ final class KeyboardState: ObservableObject {
     self.publish(\.isMicrophoneAuthorized, self.settings.isMicrophoneAuthorized)
     self.publish(\.useCustomSpaceBar, self.settings.useCustomSpaceBar)
     self.publish(\.keyboardKind, self.settings.typingModeEnabled ? .typing : self.settings.keyboardKind)
-    self.resetForOpening()
+    if !self.dictationOwnedLocally {
+      self.resetForOpening()
+    }
     let selectedVariant = self.settings.selectedVariant
     self.publish(\.selectedVariantSupportsTranslation, selectedVariant.supportsTranslation)
     self.publish(

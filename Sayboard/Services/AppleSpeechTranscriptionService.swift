@@ -41,7 +41,7 @@ final class AppleSpeechTranscriptionService: ObservableObject {
   /// standard Arabic. A locale is only used when iOS lists it in `supportedLocales()` AND its
   /// recogniser reports on-device support; anything else would either fail or quietly send
   /// audio to a server, which this engine promises never to do.
-  static let preferredLocaleIdentifiers = ["ar-EG", "ar-SA"]
+  static let preferredLocaleIdentifiers = ArabicSpeechLocale.preferredIdentifiers
 
   func loadModel(variant _: ModelVariant) async {
     let supported = SFSpeechRecognizer.supportedLocales()
@@ -49,24 +49,41 @@ final class AppleSpeechTranscriptionService: ObservableObject {
       "apple: checking locales \(Self.preferredLocaleIdentifiers) against \(supported.count) supported locales"
     )
 
+    var candidates: [ArabicSpeechLocale.Candidate] = []
+    var recognizers: [String: SFSpeechRecognizer] = [:]
     for identifier in Self.preferredLocaleIdentifiers {
       let locale = Locale(identifier: identifier)
-      guard supported.contains(locale) else {
+      let candidate = supported.contains(locale) ? SFSpeechRecognizer(locale: locale) : nil
+      if !supported.contains(locale) {
         DictationTrace.add("apple: \(identifier) not in supportedLocales")
-        continue
-      }
-      guard let candidate = SFSpeechRecognizer(locale: locale) else {
+      } else if candidate == nil {
         DictationTrace.add("apple: \(identifier) recogniser init failed")
-        continue
-      }
-      guard candidate.supportsOnDeviceRecognition else {
+      } else if candidate?.supportsOnDeviceRecognition != true {
         DictationTrace.add("apple: \(identifier) has no on-device recognition support")
-        continue
       }
-      self.recognizer = candidate
-      self.resolvedLocaleIdentifier = identifier
+      if let candidate {
+        recognizers[identifier] = candidate
+      }
+      candidates.append(
+        ArabicSpeechLocale.Candidate(
+          identifier: identifier,
+          isSupported: supported.contains(locale) && candidate != nil,
+          supportsOnDevice: candidate?.supportsOnDeviceRecognition ?? false,
+          isAvailable: candidate?.isAvailable ?? false,
+        )
+      )
+    }
+    // Shared pick with the in-keyboard path (1.29.0); the app keeps
+    // its historical gate without isAvailable, so behaviour is
+    // unchanged.
+    if
+      let picked = ArabicSpeechLocale.pick(from: candidates, requireAvailable: false),
+      let recognizer = recognizers[picked]
+    {
+      self.recognizer = recognizer
+      self.resolvedLocaleIdentifier = picked
       self.loadState = .loaded
-      DictationTrace.add("apple: ready, on-device Arabic available (\(identifier))")
+      DictationTrace.add("apple: ready, on-device Arabic available (\(picked))")
       return
     }
 

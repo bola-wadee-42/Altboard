@@ -17,23 +17,10 @@ enum KeyboardLayouts {
     ["ذ", "ء", "ؤ", "ر", "ى", "ة", "و", "ز", "ظ", "د"],
   ]
 
-  /// Long-press variants for Arabic letter keys, Gboard-style.
-  /// 1.28.0 adds آ under ا and ة under ه (the Egyptian ه/ة swap he
-  /// reaches for constantly) — taps are unchanged, holds gain.
-  static let arabicLongPressVariants: [String: String] = [
-    "ي": "ئ",
-    "ل": "لا",
-    "ا": "آ",
-    "ه": "ة",
-  ]
-
-  /// Long-press on the number row gives the Arabic-Indic digit
-  /// (1.28.0): tap for 1, hold for ١. His dictation keeps western
-  /// digits by his setting; typing gains the choice per digit.
-  static let numberLongPressVariants: [String: String] = [
-    "1": "١", "2": "٢", "3": "٣", "4": "٤", "5": "٥",
-    "6": "٦", "7": "٧", "8": "٨", "9": "٩", "0": "٠",
-  ]
+  /// Long-press variants for Arabic letter keys (see
+  /// KeyboardLongPressVariants in Shared, pinned by tests). The
+  /// number row has none: no Arabic-Indic digits on hold (1.29.0).
+  static let arabicLongPressVariants = KeyboardLongPressVariants.arabic
 
   static let englishRows = [
     ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],

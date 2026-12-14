@@ -1,0 +1,198 @@
+# INKEYBOARD_WORKLOG — 1.29.0 (2026-12-14)
+
+Two items: (1) remove the Arabic-Indic digits (١٢٣) number-row
+long-press added in 1.28.0 — Bola doesn't want them; ا→آ and ه→ة stay.
+(2) The in-keyboard dictation experiment from
+`INKEYBOARD_DICTATION_SPEC.md`, implemented to the spec **as revised
+after adversarial review** (verdict: implement-after-fixes). Branch
+`inkeyboard-1.29.0` off `features-1.28.0`, version 1.29.0 build 42.
+Constraints honoured: toggle «الإملاء من جوه الكيبورد» default OFF;
+toggle OFF = today's behaviour modulo measured framework-link cost;
+forced on-device recognition, never silent server fallback; ar-EG →
+ar-SA gated on `supportsOnDeviceRecognition` + `isAvailable`; partials
+never shown/typed live; ✓/✗ panel reused, real cancel discards;
+bundle IDs/app group/Gboard order/no globe/no GIF/no paywall/
+type-on-press/clipboard policy/opening-state Arabic letters/1.26.0
+memory fixes unchanged; lazy web view only when the toggle is on.
+
+## Adversarial review summary (what the first spec got wrong)
+
+The first draft was reviewed adversarially before any code; every
+must-fix was folded into the revised spec first, then implemented:
+
+- **B1** No explicit phase machine → pure `InKeyboardSessionMachine`
+  (idle/starting/listening/finishing) in Shared, attempt IDs,
+  ownership-routed stop/cancel, defined `isRecording`/`isProcessing`
+  flip points, double-tap guard, ✗-during-startup cannot turn the
+  mic on, no typing/second dictation during finishing.
+- **B2** App-session coexistence undefined → fresh-heartbeat app
+  session takes precedence; Darwin observers/`refresh()`/
+  PingValidator/level-polling suppressed while in-keyboard owns the
+  UI; in-keyboard never writes `SharedSettings.isRecording`; level
+  scaling matches the app path (rms×14, clamped, decay-smoothed).
+- **B3** Recognizer final/error mid-recording unhandled and an
+  un-evidenced "no 1-minute limit" claim → claim removed, restart
+  protocol implemented (commit utterance, new request/task, buffered
+  chunks, generation guards, result+error co-delivery, 3-rapid-error
+  cap finishing with accumulated text). 5-minute auto-finish kept for
+  the experiment, stated in the toggle footer and here; the app
+  path's session policy is unchanged.
+- **B4** Dismissal stash via `TranscriptionBridge` could insert into
+  the wrong field → `documentIdentifier`+host captured at start and
+  verified at insert; mismatch saves text-only to `HistoryStore`
+  (empty-audio guards added after assessing `HistoryRecord` — before
+  this change an empty `audioFileName` resolved to the audio
+  *directory* and retention would have tried to delete it) and shows
+  an honest Arabic message at next appearance. Normal in-keyboard
+  dictations also save to history for parity.
+- **B5** Outcome label invisible in Bola's default typing layout →
+  renders in the typing strip slot; blocker states unchanged.
+- **B6/M5** Toggle-off cost hand-waved → Shared stays free of
+  WebKit/Speech/AVFoundation imports (grep-verified), appex
+  weak-links the three frameworks in `project.yml`, one budgeted
+  `ikd toggle=…` kbTrace footprint line per process, persisted
+  attach-failure crash latch (auto-disable until toggle cycle),
+  web-view reload budget/backoff (3, 1 s/3 s/9 s), teardown on
+  memory warning when idle, numeric gates pre-registered below.
+- **M1** Gate now includes `recognizer.isAvailable` + nil; app
+  prompts Speech (and mic if undetermined) when the toggle is
+  enabled; mic permission is attempted, only failure-without-
+  permission shows the allow-mic message; resolved locale +
+  on-device + availability logged in kbTrace/diagnostics.
+- **M2** Final-text pipeline parity via one shared function:
+  sanitize → writing-style → cleanup → snippet expansion →
+  insertSpaced → clipboard; history per B4. Omissions: history
+  audio/waveform (text-only records, no player in the row);
+  free-words charging counts whitespace-split words in the keyboard
+  (the app's `WordCounter` is app-target-only; charging is a no-op
+  in this build anyway).
+- **M3** Actual context sampleRate carried to native,
+  `rate = min(16000, ctxRate)` (8 kHz Bluetooth stays 8 kHz),
+  `channelCount: {ideal: 1}`, JS drain ack (bounded 350 ms) before
+  `endAudio()` so the tail isn't clipped, rate+track settings logged
+  once per dictation.
+- **M4** Arabic accumulator tests: correction-in-final, short
+  utterance, diacritics/tatweel, ؟/، punctuation, Arabic-Indic
+  digits, code-switched English; joiner tuned for Arabic marks.
+- **M6** Heartbeat treated as a device-verify claim, not a
+  guarantee; failure rows implemented/documented: host switch/second
+  VC (singleton session owner), toggle flip mid-session, Full Access
+  revoked, secure field (routes to existing app path), host audio/
+  call/lock interruption, jetsam.
+- **M7** Capture-failure latch persists; clears only on toggle cycle
+  or successful capture start; message matches (second tap opens
+  the app path).
+- **M8** Pure logic in Shared with tests; JS downsampler math
+  mirrored in Shared Swift + node harness
+  (`scripts/test-inkeyboard-js.js`, extracts the page JS from the
+  Swift source — all checks pass); callback-sequence tests against
+  the machine; nonisolated Speech handler extracting Sendable values.
+- **M9** Attach-once, ready-state publication, tap-before-ready:
+  brief starting state waiting ≤2 s for ready, then honest fallback
+  to the app path on the same tap.
+- **Minors** WKUIDelegate grants only `.invalid` origin + main frame
+  + microphone; navigation denied except the inline page;
+  `setMicrophoneCaptureState` dropped (unverified); Arabic strings
+  `Text(verbatim:)`; appex Info.plist gains both usage strings;
+  PrivacyInfo checked — no new required-reason category, no change.
+
+Reference projects (MIT, notices in
+`SayboardKeyboard/ios-keyboard-dictation-LICENSE.txt`):
+stephancill/ios-keyboard-dictation @ `03b68c7`,
+plotarmordev/inplace-dictation-keyboard @ `767932e`,
+Muesli-HQ/muesli-ios @ `06ac864`. Capture/session/accumulator adapted
+from stephancill+Muesli; plotarmordev's silent server fallback and
+stephancill's missing `requiresOnDeviceRecognition` deliberately not
+copied.
+
+## Pre-registered numeric gates (judge from kbTrace on the SE 2)
+
+1. Toggle-off `kb load`/`ikd toggle=off` footprint within **+3 MB**
+   of the 1.28.0 baseline on the same phone.
+2. Attach delta (`ikd ready` − pre-attach) ≤ **15 MB**; toggle-on-
+   idle ≤ toggle-off + **15 MB**.
+3. Recording peak footprint ≥ **10 MB below** the estimated limit
+   (`footprint + available`, logged at `ikd start` as `limitEst`).
+4. **Zero** memory warnings during dictation; zero jetsam evidence
+   (`kb load` after `ikd start` with no `ikd stop`).
+5. First audio chunk ≤ **2 s** after tap (page warm).
+6. A full typing day, toggle on, dictation unused: no memory
+   warning, no fallback to Apple's keyboard.
+
+Failing any gate keeps the feature default-off permanently or removes
+it. Typing stability outranks dictation convenience.
+
+## Implemented
+
+1. **Item 1** — number-row long-press variants deleted
+   (`KeyboardLayouts`, typing layout passes `onLongPressVariant:
+   nil`); Arabic variants moved to pure
+   `Shared/KeyboardLongPressVariants.swift` and pinned by test
+   (ا→آ, ه→ة, ي→ئ, ل→لا, no digit keys). No pre-existing test
+   referenced the digit variants, so no test was removed.
+2. **Shared pure logic** (`Shared/InKeyboardDictation.swift`,
+   Foundation only): phase machine, route decision, transcript
+   accumulator, restart policy, Arabic locale pick, level scaler,
+   box-average downsampler mirror, latch state machine, capture
+   script-message decoder. `Shared/DictationFinalTextPipeline.swift`
+   is the one M2 pipeline both paths call.
+3. **Capture** (`SayboardKeyboard/WebAudioCapture.swift`): lazy
+   hidden WKWebView (1×1, alpha 0.01, non-persistent store, inline
+   page on `https://bolaboard-keyboard-capture.invalid/`), attempt
+   IDs, 1 s heartbeat / 3 s page watchdog, 4096-frame
+   ScriptProcessor, actual-rate downsampling, drain ack, scoped
+   mic grant, navigation denial.
+4. **Session** (`SayboardKeyboard/InKeyboardDictationSession.swift`):
+   process-wide singleton, recognizer lifecycle + B3 restart
+   protocol, generation guards, 5 s startup timeout, 2 s ready-wait,
+   350 ms drain bound, 4 s final timeout, 5-minute auto-stop,
+   attach/capture latches, reload budget, kbTrace budget
+   (~3 lines/dictation + attach/ready + 1 toggle line/process).
+5. **View controller**: ownership routing, B2 suppression (Darwin
+   observers, `refresh()` via `KeyboardState.dictationOwnedLocally`,
+   PingValidator, level polling), B4 field binding + history
+   delivery + pending outcome, dismissal-finish, memory-warning
+   teardown, app ladder moved verbatim from the mic button.
+6. **UI**: toggle «الإملاء من جوه الكيبورد» in Settings → Keyboard
+   with Egyptian-Arabic footer (experiment, on-phone only, 5-minute
+   cap, history without audio, app fallback); outcome label in the
+   typing strip slot with Arabic verbatim messages; mic button
+   delegates routing to the VC.
+7. **Plumbing**: settings keys (toggle default off, latches, pending
+   outcome, diagnostics line), history empty-audio guards +
+   `saveRecord` success reporting, `ProcessFootprint.availableMB()`,
+   diagnostics line, appex usage strings, weak-linked frameworks,
+   version 1.29.0 (42) in both Info.plists.
+
+Not touched: Darwin handshake semantics, `TranscriptionBridge`, app
+recording path, cleanup rules, typing/suggestions, bundle IDs, app
+group, Gboard order, clipboard policy, opening state, type-on-press.
+
+## Tests
+
+- New `SayboardTests/InKeyboardDictationTests.swift`: 24 tests
+  (371 → 395 expected). No existing test changed or removed; the
+  digit-variant removal had no test to update, and the Arabic
+  variants are now pinned instead.
+- `node scripts/test-inkeyboard-js.js`: all checks pass (48 kHz box
+  average, chunk carry, 8 kHz passthrough/clamp, 44.1 kHz, rms,
+  base64 round-trip).
+
+### Release record
+
+TBD — filled after CI test + build runs and release publication.
+
+### Only Bola's iPhone can verify
+
+Install via AltStore over the existing copy, Keep App Extensions.
+Then: Settings → Keyboard → «الإملاء من جوه الكيبورد» on; open the
+keyboard in any app, tap the mic — the ✓/✗ panel should appear
+without switching apps, mic indicator lit; dictate Arabic with
+pauses (restart protocol), code-switched English, a long dictation
+toward the 5-minute cap; ✓ inserts, ✗ discards, ✗ immediately after
+tap never lights the mic; dismiss mid-dictation (text lands in app
+history + message next open); switch field mid-dictation; call/lock
+interruption; AirPods route; toggle off = today's app-switch exactly;
+typing feel/memory unchanged toggle-on-idle. Send Copy Diagnostics
+afterwards — the `ikd …` kbTrace lines carry the footprint numbers
+the gates above are judged by.

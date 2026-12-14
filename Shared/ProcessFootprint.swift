@@ -1,12 +1,20 @@
 
 import Darwin
 import Foundation
+import os
 
 enum ProcessFootprint {
 
   static func residentMB() -> Int {
     guard let info = self.vmInfo() else { return 0 }
     return Int(info.phys_footprint / 1_000_000)
+  }
+
+  /// Headroom before this process's jetsam limit, so a trace line can
+  /// estimate the limit itself (footprint + available) — the number
+  /// the in-keyboard dictation memory gates are judged against.
+  static func availableMB() -> Int {
+    Int(os_proc_available_memory() / 1_000_000)
   }
 
   static func fileBackedBytes() -> UInt64 {

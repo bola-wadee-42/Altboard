@@ -34,6 +34,15 @@ enum KeyboardDiagnostics {
     lines.append("freeMemory=\(os_proc_available_memory() / 1_000_000)MB footprint=\(ProcessFootprint.residentMB())MB")
     lines.append("modelFiles=\(Self.modelFiles(for: settings.selectedVariant))")
     lines.append("lastError=\(settings.lastDictationError ?? "none")")
+    // In-keyboard dictation experiment (1.29.0): toggle, latches and
+    // the keyboard's last resolved locale/rate line (M1). No
+    // transcript text is ever recorded here.
+    let latch = settings.inKeyboardLatchState
+    lines.append(
+      "inKeyboardDictation enabled=\(settings.inKeyboardDictationEnabled) "
+        + "crashLatched=\(latch.crashLatched) captureFailedLatched=\(latch.captureFailedLatched) "
+        + "attachMarker=\(latch.attachMarker) last=\(settings.inKeyboardDiagnostics ?? "none")"
+    )
     lines.append("trace:")
     lines.append(DictationTrace.text())
     // The extension's own lifecycle/memory record (1.26.0): the footprint

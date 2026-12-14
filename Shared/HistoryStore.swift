@@ -17,8 +17,17 @@ struct HistoryStore: Sendable {
     return audioDir
   }
 
+  /// Text-only records (in-keyboard dictation, 1.29.0) carry an empty
+  /// audioFileName. It must resolve to no URL at all: appending "" to
+  /// the audio directory would hand the history row a player for the
+  /// directory itself, and retention cleanup would try to delete it.
+  static func hasUsableAudioFileName(_ fileName: String) -> Bool {
+    !fileName.isEmpty && !fileName.contains("/")
+  }
+
   func audioFileURL(for fileName: String) -> URL? {
-    self.audioDirectoryURL?.appendingPathComponent(fileName)
+    guard Self.hasUsableAudioFileName(fileName) else { return nil }
+    return self.audioDirectoryURL?.appendingPathComponent(fileName)
   }
 
   func audioStorageSize() -> Int64 {
@@ -57,14 +66,19 @@ struct HistoryStore: Sendable {
     return records.sorted { $0.date > $1.date }
   }
 
-  func saveRecord(_ record: HistoryRecord) {
+  /// Returns whether the record was actually saved, so a caller that
+  /// promises "saved to history" (the in-keyboard field-changed path,
+  /// B4) never claims a save the retention policy refused.
+  @discardableResult
+  func saveRecord(_ record: HistoryRecord) -> Bool {
     guard SharedSettings().retentionPolicy != .never else {
       self.deleteAudioFile(named: record.audioFileName)
-      return
+      return false
     }
-    guard var records = try? self.readRecords() else { return }
+    guard var records = try? self.readRecords() else { return false }
     records.insert(record, at: 0)
     self.writeRecords(records)
+    return true
   }
 
   func deleteRecord(id: UUID) {
@@ -142,7 +156,9 @@ struct HistoryStore: Sendable {
   }
 
   private func deleteAudioFile(named fileName: String) {
-    guard let url = audioFileURL(for: fileName) else { return }
+    // Empty name = text-only record; audioFileURL is nil for it, so
+    // this is already a no-op — the guard keeps that explicit.
+    guard Self.hasUsableAudioFileName(fileName), let url = audioFileURL(for: fileName) else { return }
     try? FileManager.default.removeItem(at: url)
   }
 

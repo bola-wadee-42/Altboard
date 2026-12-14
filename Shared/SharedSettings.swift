@@ -234,6 +234,56 @@ struct SharedSettings {
     nonmutating set { defaults.set(newValue, forKey: SharedKey.clipboardAutoCaptureEnabled) }
   }
 
+  /// In-keyboard dictation experiment (1.29.0): OFF unless he turns on
+  /// «الإملاء من جوه الكيبورد» in the app's Settings → Keyboard. Off
+  /// means no web view is ever created in the keyboard and the mic tap
+  /// is exactly today's app-switch behaviour. An absent value reads
+  /// false, so every existing install starts opted out.
+  var inKeyboardDictationEnabled: Bool {
+    get { self.defaults.bool(forKey: SharedKey.inKeyboardDictationEnabled) }
+    nonmutating set { defaults.set(newValue, forKey: SharedKey.inKeyboardDictationEnabled) }
+  }
+
+  /// Persisted latch state for the experiment (B6 crash-loop guard,
+  /// M7 capture-failure latch). Written by the keyboard, cleared by
+  /// the app when the toggle is cycled.
+  var inKeyboardLatchState: InKeyboardLatchState {
+    get {
+      InKeyboardLatchState(
+        attachMarker: self.defaults.bool(forKey: SharedKey.inKeyboardAttachMarker),
+        crashLatched: self.defaults.bool(forKey: SharedKey.inKeyboardCrashLatched),
+        captureFailedLatched: self.defaults.bool(forKey: SharedKey.inKeyboardCaptureFailedLatched),
+      )
+    }
+    nonmutating set {
+      defaults.set(newValue.attachMarker, forKey: SharedKey.inKeyboardAttachMarker)
+      defaults.set(newValue.crashLatched, forKey: SharedKey.inKeyboardCrashLatched)
+      defaults.set(newValue.captureFailedLatched, forKey: SharedKey.inKeyboardCaptureFailedLatched)
+    }
+  }
+
+  /// An in-keyboard outcome message waiting for the next keyboard
+  /// appearance (B4: the field changed / keyboard was dismissed, so
+  /// the message could not show where the dictation happened). Shown
+  /// once and cleared on appearance. Deliberately separate from
+  /// lastDictationOutcome, which belongs to the app path.
+  var inKeyboardPendingOutcome: DictationOutcome? {
+    get {
+      self.defaults.string(forKey: SharedKey.inKeyboardPendingOutcome)
+        .flatMap(DictationOutcome.init(rawValue:))
+    }
+    nonmutating set { defaults.set(newValue?.rawValue, forKey: SharedKey.inKeyboardPendingOutcome) }
+  }
+
+  /// One-line in-keyboard diagnostics (resolved locale, on-device and
+  /// availability flags, sample rate, latch state) written by the
+  /// keyboard at dictation start/failure for Copy Diagnostics (M1).
+  /// Never contains transcript text or audio.
+  var inKeyboardDiagnostics: String? {
+    get { self.defaults.string(forKey: SharedKey.inKeyboardDiagnostics) }
+    nonmutating set { defaults.set(newValue, forKey: SharedKey.inKeyboardDiagnostics) }
+  }
+
   /// His personal dictionary: words he typed that are in no word list, with how
   /// often he used them and the form he typed. See LearnedWords.
   var learnedWordEntries: [String: LearnedWordEntry] {

@@ -212,6 +212,12 @@ enum SharedKey {
   static let recentEmoji = "recentEmoji"
   static let autoCapitalizationEnabled = "autoCapitalizationEnabled"
   static let modelLoaded = "modelLoaded"
+  static let inKeyboardDictationEnabled = "inKeyboardDictationEnabled"
+  static let inKeyboardAttachMarker = "inKeyboardAttachMarker"
+  static let inKeyboardCrashLatched = "inKeyboardCrashLatched"
+  static let inKeyboardCaptureFailedLatched = "inKeyboardCaptureFailedLatched"
+  static let inKeyboardPendingOutcome = "inKeyboardPendingOutcome"
+  static let inKeyboardDiagnostics = "inKeyboardDiagnostics"
 }
 
 enum HistoryRetentionPolicy: String, CaseIterable, Sendable {

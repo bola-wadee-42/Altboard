@@ -17,6 +17,22 @@ final class KeyboardViewController: UIInputViewController {
   var processingStartTime: Date?
   var receivedPingDuringProcessing = false
 
+  /// Which dictation path owns the recording UI (1.29.0, B1/B2).
+  /// Stop/cancel route by this ownership, never by current
+  /// availability; availability only decides a new start.
+  enum DictationOwner {
+    case none
+    case app
+    case inKeyboard
+  }
+
+  var dictationOwner = DictationOwner.none
+  /// Field binding captured at in-keyboard start (B4): text may only
+  /// be inserted if both still match at delivery.
+  var inKeyboardField: (documentID: UUID, host: String?)?
+  var isKeyboardVisible = false
+  private static var lastInKeyboardFallbackReason: String?
+
   override func loadView() {
     super.loadView()
     view.backgroundColor = .clear
@@ -55,7 +71,7 @@ final class KeyboardViewController: UIInputViewController {
     self.setupSessionObservers()
     self.setupForegroundObserver()
     self.keyboardState.onStaleLevelDetected = { [weak self] in
-      guard let self else { return }
+      guard let self, self.dictationOwner != .inKeyboard else { return }
       self.resetProcessingState()
     }
   }
@@ -64,16 +80,30 @@ final class KeyboardViewController: UIInputViewController {
     super.viewWillAppear(animated)
     Self.logFootprintIfMoved("kb appear")
     Self.activeInstance = self
+    self.isKeyboardVisible = true
     KeyboardMetrics.refreshScale()
     if self.hostingController == nil {
       self.setupKeyboardView()
     }
+    self.adoptInKeyboardSessionIfActive()
     self.keyboardState.refresh()
     self.keyboardState.isTranslationMode = SharedSettings().isTranslationMode
     self.updateKeyboardHeight(actionBarVisible: false)
     self.syncFullAccessIfChanged()
-    self.pingMainAppForSessionStatus()
-    self.pingValidator.startIfNeeded(for: self.keyboardState)
+    self.wireInKeyboardSession()
+    InKeyboardDictationSession.shared.prepare(
+      view: self.view,
+      toggleEnabled: SharedSettings().inKeyboardDictationEnabled,
+      hasFullAccess: self.hasFullAccess,
+      hasSharedChannel: self.keyboardState.hasSharedChannel,
+    )
+    self.showPendingInKeyboardOutcomeIfNeeded()
+    if self.dictationOwner != .inKeyboard {
+      // B2: while an in-keyboard session owns the UI, the app path's
+      // ping/PingValidator must not fight it.
+      self.pingMainAppForSessionStatus()
+      self.pingValidator.startIfNeeded(for: self.keyboardState)
+    }
     self.keyboardState.appearedAt = CFAbsoluteTimeGetCurrent()
     saveHostBundleId()
     self.keyboardState.syncOnboardingPractice(hostProcessID: self.hostProcess?.pid)
@@ -101,6 +131,12 @@ final class KeyboardViewController: UIInputViewController {
   override func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
     Self.logFootprintIfMoved("kb hide")
+    self.isKeyboardVisible = false
+    if self.dictationOwner == .inKeyboard, InKeyboardDictationSession.shared.phase.isRecording {
+      // Dismissal finishes like ✓ (B4); delivery verifies the field
+      // and saves to history instead of inserting into a gone field.
+      InKeyboardDictationSession.shared.finish(reason: .dismissal)
+    }
     if !self.keyboardState.isRecording, !self.keyboardState.isProcessing {
       self.keyboardState.stopLevelPolling()
     }
@@ -114,6 +150,9 @@ final class KeyboardViewController: UIInputViewController {
     KeyboardTrace.add("kb MEMORY WARNING")
     Self.lastLoggedFootprintMB = ProcessFootprint.residentMB()
     self.keyboardState.shedCaches()
+    // B6: shed the capture web view too when idle; a live dictation
+    // is never killed for a memory warning.
+    InKeyboardDictationSession.shared.handleMemoryWarning()
   }
 
   /// Appearance logging, throttled to material footprint moves (>= 5 MB)
@@ -128,6 +167,13 @@ final class KeyboardViewController: UIInputViewController {
   }
 
   func insertTranscribedText() {
+    // B2/B4: app-path text arriving mid-in-keyboard-session is
+    // deferred until the session delivers, never inserted into the
+    // recording panel's field from under it.
+    guard self.dictationOwner != .inKeyboard else {
+      self.hasDeferredAppearanceInsert = true
+      return
+    }
     let text = TranscriptionBridge.readTranscription()
     let _ = text?.isEmpty ?? true
     guard let text, !text.isEmpty else {
@@ -203,11 +249,16 @@ final class KeyboardViewController: UIInputViewController {
         guard let vc = Self.activeInstance else {
           return
         }
+        guard vc.dictationOwner != .inKeyboard else {
+          vc.hasDeferredAppearanceInsert = true
+          return
+        }
         let _ = vc.keyboardState.isRecording
         let _ = vc.keyboardState.isProcessing
         vc.cancelProcessingTimeout()
         vc.insertTranscribedText()
         vc.finalizeProcessingPipeline()
+        vc.dictationOwner = .none
       }
     }
   }
@@ -224,10 +275,13 @@ final class KeyboardViewController: UIInputViewController {
   @objc
   private func hostDidEnterForeground() {
     self.syncFullAccessIfChanged()
+    self.adoptInKeyboardSessionIfActive()
     self.keyboardState.refresh()
     self.keyboardState.syncOnboardingPractice(hostProcessID: self.hostProcess?.pid)
-    self.pingMainAppForSessionStatus()
-    self.pingValidator.startIfNeeded(for: self.keyboardState)
+    if self.dictationOwner != .inKeyboard {
+      self.pingMainAppForSessionStatus()
+      self.pingValidator.startIfNeeded(for: self.keyboardState)
+    }
     self.keyboardState.appearedAt = CFAbsoluteTimeGetCurrent()
     self.insertTranscribedText()
   }
@@ -242,6 +296,7 @@ final class KeyboardViewController: UIInputViewController {
         guard let vc = Self.activeInstance else {
           return
         }
+        guard vc.dictationOwner != .inKeyboard else { return }
         vc.staleFallbackTimer?.invalidate()
         vc.staleFallbackTimer = nil
         vc.pingValidator.cancel()
@@ -263,12 +318,17 @@ final class KeyboardViewController: UIInputViewController {
         guard let vc = Self.activeInstance else {
           return
         }
+        guard vc.dictationOwner != .inKeyboard else {
+          vc.hasDeferredAppearanceInsert = true
+          return
+        }
         vc.cancelProcessingTimeout()
         vc.keyboardState.stopLevelPolling()
         vc.keyboardState.isRecording = false
         vc.keyboardState.syncModelLoading()
         vc.insertTranscribedText()
         vc.finalizeProcessingPipeline()
+        vc.dictationOwner = .none
       }
     }
 
@@ -390,6 +450,7 @@ extension KeyboardViewController {
     ) {
       DispatchQueue.main.async {
         guard let vc = Self.activeInstance else { return }
+        guard vc.dictationOwner != .inKeyboard else { return }
         let _ = vc.keyboardState.isSessionActive
         let isProc = vc.keyboardState.isProcessing
         vc.pingValidator.cancel()
@@ -407,12 +468,14 @@ extension KeyboardViewController {
     ) {
       DispatchQueue.main.async {
         guard let vc = Self.activeInstance else { return }
+        guard vc.dictationOwner != .inKeyboard else { return }
         let _ = vc.keyboardState.isSessionActive
         vc.cancelProcessingTimeout()
         vc.keyboardState.stopLevelPolling()
         vc.keyboardState.isSessionActive = false
         vc.keyboardState.isRecording = false
         vc.keyboardState.isProcessing = false
+        vc.dictationOwner = .none
       }
     }
   }
@@ -424,6 +487,7 @@ extension KeyboardViewController {
     ) {
       DispatchQueue.main.async {
         guard let vc = Self.activeInstance else { return }
+        guard vc.dictationOwner != .inKeyboard else { return }
         vc.resetProcessingState()
       }
     }
@@ -548,13 +612,13 @@ extension KeyboardViewController {
         self?.openURL(url)
       },
       startDictation: { [weak self] in
-        self?.startDictationViaDarwin()
+        self?.startDictation()
       },
       stopDictation: { [weak self] in
-        self?.stopDictationViaDarwin()
+        self?.stopDictation()
       },
       cancelDictation: { [weak self] in
-        self?.cancelDictationViaDarwin()
+        self?.cancelDictation()
       },
       resolveHost: { [weak self] in
         self?.saveHostBundleId()
@@ -598,7 +662,273 @@ extension KeyboardViewController {
 
   private func insertDeferredAppearanceText() {
     guard self.hasDeferredAppearanceInsert else { return }
+    guard self.dictationOwner != .inKeyboard else { return }
     self.hasDeferredAppearanceInsert = false
     self.insertTranscribedText()
+  }
+}
+
+// MARK: - In-keyboard dictation experiment (1.29.0)
+
+extension KeyboardViewController {
+
+  /// A second view controller (host switch) adopts a live in-keyboard
+  /// session instead of orphaning it (M6): panel state syncs from the
+  /// phase machine, and the B4 field binding still decides delivery.
+  func adoptInKeyboardSessionIfActive() {
+    let session = InKeyboardDictationSession.shared
+    guard session.phase.isActive else { return }
+    self.dictationOwner = .inKeyboard
+    self.keyboardState.dictationOwnedLocally = true
+    self.keyboardState.isRecording = session.phase.isRecording
+    self.keyboardState.isProcessing = session.phase.isProcessing
+    self.wireInKeyboardSession()
+  }
+
+  func wireInKeyboardSession() {
+    let session = InKeyboardDictationSession.shared
+    session.onPhaseChange = { [weak self] phase in
+      guard let self, self.dictationOwner == .inKeyboard else { return }
+      self.keyboardState.isRecording = phase.isRecording
+      self.keyboardState.isProcessing = phase.isProcessing
+    }
+    session.onLevel = { [weak self] level in
+      guard let self, self.dictationOwner == .inKeyboard else { return }
+      self.keyboardState.audioLevel = level
+    }
+    session.onDelivery = { [weak self] delivery in
+      self?.handleInKeyboardDelivery(delivery)
+    }
+    session.onStartFailed = { [weak self] micPermissionNeeded in
+      guard let self else { return }
+      self.endInKeyboardOwnership()
+      self.keyboardState.dictationOutcome =
+        micPermissionNeeded ? .inKeyboardMicPermissionNeeded : .inKeyboardCaptureFailed
+      self.insertDeferredAppearanceText()
+    }
+    session.onFallbackToAppPath = { [weak self] in
+      guard let self else { return }
+      self.endInKeyboardOwnership()
+      self.dictationOwner = .app
+      self.startDictationViaAppLadder()
+    }
+    session.onCrashLatchDetected = { [weak self] in
+      let settings = SharedSettings()
+      settings.inKeyboardPendingOutcome = .inKeyboardCrashLatched
+      settings.synchronize()
+      self?.showPendingInKeyboardOutcomeIfNeeded()
+    }
+  }
+
+  func showPendingInKeyboardOutcomeIfNeeded() {
+    guard self.dictationOwner != .inKeyboard else { return }
+    let settings = SharedSettings()
+    guard settings.inKeyboardDictationEnabled else { return }
+    guard let pending = settings.inKeyboardPendingOutcome else { return }
+    settings.inKeyboardPendingOutcome = nil
+    settings.synchronize()
+    self.keyboardState.dictationOutcome = pending
+  }
+
+  private func endInKeyboardOwnership() {
+    self.dictationOwner = .none
+    self.inKeyboardField = nil
+    self.keyboardState.dictationOwnedLocally = false
+    self.keyboardState.isRecording = false
+    self.keyboardState.isProcessing = false
+    self.keyboardState.audioLevel = 0
+  }
+
+  private var isSecureField: Bool {
+    let contentType = self.textDocumentProxy.textContentType
+    return contentType == .password || contentType == .newPassword
+      || contentType == .oneTimeCode
+  }
+
+  /// Mic tap routing. Availability decides a new start only (B1);
+  /// stop/cancel below route by ownership.
+  func startDictation() {
+    guard self.dictationOwner != .inKeyboard else { return }
+    guard !InKeyboardDictationSession.shared.phase.isActive else { return }
+    guard !self.keyboardState.isRecording, !self.keyboardState.isProcessing else { return }
+    let settings = SharedSettings()
+    let session = InKeyboardDictationSession.shared
+    let route = InKeyboardRouter.route(
+      session.routeInputs(
+        toggleEnabled: settings.inKeyboardDictationEnabled,
+        hasFullAccess: self.hasFullAccess,
+        hasSharedChannel: self.keyboardState.hasSharedChannel,
+        appSessionActive: settings.isSessionActive,
+        heartbeatAge: CFAbsoluteTimeGetCurrent() - settings.mainAppHeartbeat,
+        secureField: self.isSecureField,
+      )
+    )
+    switch route {
+    case .inKeyboard:
+      self.saveHostBundleId()
+      self.inKeyboardField = (
+        documentID: self.textDocumentProxy.documentIdentifier,
+        host: SharedSettings().hostBundleId,
+      )
+      self.dictationOwner = .inKeyboard
+      self.keyboardState.dictationOwnedLocally = true
+      self.keyboardState.isModelLoading = false
+      self.keyboardState.dictationOutcome = nil
+      self.keyboardState.stopLevelPolling()
+      self.pingValidator.cancel()
+      self.wireInKeyboardSession()
+      session.prepare(
+        view: self.view,
+        toggleEnabled: true,
+        hasFullAccess: self.hasFullAccess,
+        hasSharedChannel: self.keyboardState.hasSharedChannel,
+      )
+      if !session.start() {
+        self.endInKeyboardOwnership()
+      }
+    case .appPath(let reason):
+      if settings.inKeyboardDictationEnabled, reason != Self.lastInKeyboardFallbackReason {
+        Self.lastInKeyboardFallbackReason = reason
+        KeyboardTrace.add("ikd fallback \(reason)")
+      }
+      self.dictationOwner = .app
+      self.startDictationViaAppLadder()
+    case .blocked:
+      // B5: blocker states keep today's behaviour. The shared-channel
+      // notice is normally shown by the mic button before this point;
+      // the Full Access blocker replaces the keyboard entirely.
+      if !self.keyboardState.hasSharedChannel {
+        self.keyboardState.showSharedChannelNotice = true
+      }
+    }
+  }
+
+  /// The existing app-switch ladder, exactly as the mic button ran it
+  /// before 1.29.0: live session + model → Darwin request; otherwise
+  /// open the app via the dictate deep link.
+  func startDictationViaAppLadder() {
+    if self.keyboardState.isSessionActive, SharedSettings().modelLoaded {
+      self.startDictationViaDarwin()
+    } else if let url = DeepLink.dictateURL {
+      let settings = SharedSettings()
+      if OperatingSystem.isHostBundleIdBroken {
+        self.saveHostBundleId()
+      }
+      settings.keyboardRequestedDictationAt = CFAbsoluteTimeGetCurrent()
+      settings.keyboardRequestedDictation = true
+      settings.dictationSessionToken = UUID().uuidString
+      settings.synchronize()
+      if let openAction = self.keyboardState.openURLAction {
+        openAction(url)
+      } else {
+        self.openURL(url)
+      }
+    }
+  }
+
+  func stopDictation() {
+    if self.dictationOwner == .inKeyboard || InKeyboardDictationSession.shared.phase.isActive {
+      self.adoptInKeyboardSessionIfActive()
+      InKeyboardDictationSession.shared.finish(reason: .userStop)
+    } else {
+      self.stopDictationViaDarwin()
+    }
+  }
+
+  func cancelDictation() {
+    if self.dictationOwner == .inKeyboard || InKeyboardDictationSession.shared.phase.isActive {
+      self.adoptInKeyboardSessionIfActive()
+      InKeyboardDictationSession.shared.cancel()
+      self.endInKeyboardOwnership()
+      self.insertDeferredAppearanceText()
+    } else {
+      self.cancelDictationViaDarwin()
+    }
+  }
+
+  /// Final text delivery (B4/M2): identical pipeline to the app path,
+  /// history saved text-only for parity, insert only into the exact
+  /// field the dictation started in — otherwise history + an honest
+  /// message, never the bridge stash and never the new field.
+  func handleInKeyboardDelivery(_ delivery: InKeyboardDictationSession.Delivery) {
+    let field = self.inKeyboardField
+    let wasVisible = self.isKeyboardVisible
+    self.endInKeyboardOwnership()
+
+    guard !delivery.text.isEmpty else {
+      self.keyboardState.dictationOutcome =
+        delivery.reason == .interruption || delivery.reason == .errorCap
+        ? .inKeyboardInterruptedEmpty
+        : .noSpeech
+      self.insertDeferredAppearanceText()
+      return
+    }
+
+    let settings = SharedSettings()
+    let style = AppStyleStore().resolvedStyle(
+      hostBundleId: field?.host ?? settings.hostBundleId,
+      defaultStyle: settings.defaultWritingStyle,
+    )
+    let finalText = DictationFinalTextPipeline.process(
+      delivery.text,
+      style: style,
+      cleanupOptions: settings.dictationCleanupOptions,
+      snippets: settings.snippets,
+    )
+    guard !finalText.isEmpty else {
+      self.keyboardState.dictationOutcome = .noSpeech
+      self.insertDeferredAppearanceText()
+      return
+    }
+    settings.chargeFreeWords(finalText.split(whereSeparator: { $0.isWhitespace }).count)
+
+    let saved = HistoryStore.shared.saveRecord(
+      HistoryRecord(
+        id: UUID(),
+        date: Date(),
+        duration: delivery.duration,
+        transcription: finalText,
+        audioFileName: "",
+        waveformSamples: [],
+      )
+    )
+    if saved {
+      HistoryStore.shared.applyRetentionPolicy()
+    }
+
+    let currentHost = settings.hostBundleId
+    let fieldMatches =
+      wasVisible
+      && field != nil
+      && self.textDocumentProxy.documentIdentifier == field?.documentID
+      && (field?.host == nil || currentHost == nil || field?.host == currentHost)
+
+    if fieldMatches {
+      self.keyboardState.dictationOutcome = nil
+      if !self.isPerformingHistoryNavigation {
+        self.keyboardState.clearLLMHistory()
+      }
+      self.insertSpacedText(finalText)
+      self.copyFinalTextToClipboardIfEnabled(finalText)
+      switch delivery.reason {
+      case .autoStop:
+        self.keyboardState.dictationOutcome = .inKeyboardAutoStopped
+      case .interruption, .errorCap:
+        self.keyboardState.dictationOutcome = .inKeyboardInterruptedInserted
+      case .userStop, .dismissal:
+        break
+      }
+    } else {
+      let outcome: DictationOutcome =
+        saved ? .inKeyboardFieldChangedSaved : .inKeyboardFieldChangedNotSaved
+      if wasVisible {
+        self.keyboardState.dictationOutcome = outcome
+      } else {
+        settings.inKeyboardPendingOutcome = outcome
+        settings.synchronize()
+      }
+      KeyboardTrace.add("ikd fieldChanged saved=\(saved) chars=\(finalText.count)")
+    }
+    self.insertDeferredAppearanceText()
   }
 }

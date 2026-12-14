@@ -17,11 +17,15 @@
 	<key>CFBundlePackageType</key>
 	<string>XPC!</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.28.0</string>
+	<string>1.29.0</string>
 	<key>CFBundleVersion</key>
-	<string>41</string>
+	<string>42</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>BolaBoard needs microphone access to convert your speech to text. All processing happens on-device.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>BolaBoard uses on-device speech recognition to turn your Arabic speech into text.</string>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionAttributes</key>

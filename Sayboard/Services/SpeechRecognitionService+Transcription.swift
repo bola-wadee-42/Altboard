@@ -21,12 +21,20 @@ extension SpeechRecognitionService {
       hostBundleId: host,
       defaultStyle: self.settings.defaultWritingStyle,
     )
-    let formatted = TextStyleFormatter.format(text, style: resolvedStyle)
-    let cleaned = DictationCleanup.apply(formatted, options: self.settings.dictationCleanupOptions)
-    if cleaned != formatted {
-      DiagnosticLog.write("cleanup: \(formatted.count) chars -> \(cleaned.count) chars")
+    // One shared pipeline with the in-keyboard path (1.29.0, M2):
+    // sanitize → writing style → cleanup → snippet expansion. The
+    // caller already sanitized; sanitize is idempotent, so output is
+    // unchanged.
+    let result = DictationFinalTextPipeline.process(
+      text,
+      style: resolvedStyle,
+      cleanupOptions: self.settings.dictationCleanupOptions,
+      snippets: self.settings.snippets,
+    )
+    if result != text {
+      DiagnosticLog.write("cleanup: \(text.count) chars -> \(result.count) chars")
     }
-    return SnippetExpander.expand(cleaned, snippets: self.settings.snippets)
+    return result
   }
 
   func runFinalTranscription(samples: [Float], stylingHost: String?) async {
