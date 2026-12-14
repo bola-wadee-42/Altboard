@@ -138,4 +138,20 @@ type-on-press, Gboard order, size presets, tools panel, signature,
 
 ### Release record
 
-(filled in after CI)
+- Tests: run 49288431804 — **371 tests in 46 suites passed, 0 failures**
+  (356 baseline + 15 new; no existing test changed). One compile fix
+  along the way (switch expression as function argument).
+- Build: run 49292433418 success.
+- Published: https://github.com/bola-wadee-42/Altboard/releases/tag/sayboard-ipa-19
+- IPA `Sayboard.ipa`, 9,939,955 bytes, SHA-256
+  `864a4a44bc7889e06b449cb175a0bf7135f4d5984dfb94add4ce520cb15f711e` —
+  published asset downloaded back, hash matches the CI artifact.
+  Verified inside: app `app.sayboard` 1.28.0 (41), appex
+  `app.sayboard.keyboard` 1.28.0 (41) under PlugIns,
+  `arabic-words.txt` in both.
+- Branch `features-1.28.0` not merged to main, per pattern.
+- Only his iPhone can verify: opening state is Arabic letters (leave
+  emoji panel open, dismiss, reopen), auto-capitalization feel,
+  caps-lock double-tap, contact-name suggestions, snippet trigger
+  expansion, next-word predictions after a few days of pairs,
+  recent-emoji order, swipe-left delete, long-press آ/ة/١.
