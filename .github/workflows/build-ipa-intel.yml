@@ -1,0 +1,147 @@
+name: Build IPA (macos-15-intel)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 26.2 if present
+        run: |
+          if [ -d /Applications/Xcode_26.2.app ]; then
+            sudo xcode-select -s /Applications/Xcode_26.2.app/Contents/Developer
+          else
+            echo "Xcode 26.2 not found, using default"
+            ls /Applications | grep -i xcode || true
+          fi
+          xcodebuild -version
+
+      - name: Install tools
+        run: brew install xcodegen swiftformat swiftlint
+
+      - name: Use Release for the archive config
+        run: |
+          python3 - <<'PY'
+          import re
+          s = open("project.yml").read()
+          s2 = re.sub(r"(archive:\s*\n\s*config:\s*)AppStore", r"\1Release", s)
+          open("project.yml", "w").write(s2)
+          print("replaced", len(re.findall(r"archive:\s*\n\s*config:\s*Release", s2)), "archive configs")
+          PY
+          grep -n -A1 "archive:" project.yml
+
+      - name: Generate project
+        run: xcodegen generate
+
+      # Tests run in this same job (1.29.0): GitHub's macOS runner
+      # shortage cancels queued jobs after ~15 minutes with no runner
+      # assigned, so one acquisition should yield tests + IPA.
+      - name: Pick a simulator
+        id: sim
+        run: |
+          UDID=$(xcrun simctl list devices available | grep -m1 -E "iPhone" | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/')
+          echo "Using simulator UDID: $UDID"
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
+      - name: Run unit tests on the simulator
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project Sayboard.xcodeproj \
+            -scheme Sayboard \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="" \
+            SWIFT_TREAT_WARNINGS_AS_ERRORS=NO \
+            GCC_TREAT_WARNINGS_AS_ERRORS=NO \
+            | tee "$RUNNER_TEMP/test.log" | tail -n 100
+
+      - name: Archive (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project Sayboard.xcodeproj \
+            -scheme Sayboard \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Sayboard.xcarchive" \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            SWIFT_TREAT_WARNINGS_AS_ERRORS=NO \
+            GCC_TREAT_WARNINGS_AS_ERRORS=NO \
+            | tee "$RUNNER_TEMP/build.log" | tail -n 300
+
+      - name: Ad-hoc sign with entitlements
+        run: |
+          APP=$(find "$RUNNER_TEMP/Sayboard.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' | head -n 1)
+          # Xcode refuses ad-hoc signing for the iOS device SDK, so sign here. The entitlements
+          # stay embedded in the signature for AltStore/SideStore to read.
+          if [ -d "$APP/Frameworks" ]; then
+            for F in "$APP"/Frameworks/*; do codesign --force --sign - "$F"; done
+          fi
+          for X in "$APP"/PlugIns/*.appex; do
+            codesign --force --sign - --entitlements SayboardKeyboard/SayboardKeyboard.entitlements "$X"
+          done
+          codesign --force --sign - --entitlements Sayboard/Sayboard.entitlements "$APP"
+
+      - name: Show built entitlements
+        run: |
+          APP=$(find "$RUNNER_TEMP/Sayboard.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' | head -n 1)
+          echo "App: $APP"
+          codesign -d --entitlements - --xml "$APP" 2>&1 || true
+          for X in "$APP"/PlugIns/*.appex; do
+            echo "Extension: $X"
+            codesign -d --entitlements - --xml "$X" 2>&1 || true
+          done
+
+      - name: Package IPA
+        run: |
+          APP=$(find "$RUNNER_TEMP/Sayboard.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' | head -n 1)
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/Sayboard.ipa" Payload)
+          ls -lh "$GITHUB_WORKSPACE/Sayboard.ipa"
+          unzip -l "$GITHUB_WORKSPACE/Sayboard.ipa" | grep -E 'appex/Info.plist|\.app/Info.plist'
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sayboard-ipa
+          path: Sayboard.ipa
+          if-no-files-found: error
+
+      - name: Publish IPA on a temporary branch
+        run: |
+          cp "$GITHUB_WORKSPACE/Sayboard.ipa" "$RUNNER_TEMP/Sayboard.ipa"
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout --orphan ipa-out
+          git rm -rf . -q
+          cp "$RUNNER_TEMP/Sayboard.ipa" Sayboard.ipa
+          git add Sayboard.ipa
+          git commit -q -m "Temporary IPA"
+          git push -f origin ipa-out
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: ${{ runner.temp }}/build.log
+          if-no-files-found: ignore
