@@ -40,6 +40,32 @@ jobs:
       - name: Generate project
         run: xcodegen generate
 
+      # Tests run in this same job (1.29.0): GitHub's macOS runner
+      # shortage cancels queued jobs after ~15 minutes with no runner
+      # assigned, so one acquisition should yield tests + IPA.
+      - name: Pick a simulator
+        id: sim
+        run: |
+          UDID=$(xcrun simctl list devices available | grep -m1 -E "iPhone" | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/')
+          echo "Using simulator UDID: $UDID"
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
+      - name: Run unit tests on the simulator
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project Sayboard.xcodeproj \
+            -scheme Sayboard \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="" \
+            SWIFT_TREAT_WARNINGS_AS_ERRORS=NO \
+            GCC_TREAT_WARNINGS_AS_ERRORS=NO \
+            | tee "$RUNNER_TEMP/test.log" | tail -n 100
+
       - name: Archive (unsigned)
         run: |
           set -o pipefail
