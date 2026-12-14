@@ -178,6 +178,36 @@ group, Gboard order, clipboard policy, opening state, type-on-press.
   average, chunk carry, 8 kHz passthrough/clamp, 44.1 kHz, rms,
   base64 round-trip).
 
+### If the device hits a wall — next attempts, in order
+
+Bola: «حاول كتير في الموضوع ده». One failed approach is not a verdict.
+If his iPhone shows capture/recognition failing, the kbTrace
+`ikd fail/interrupted/fallback` reason names the wall, and the next
+attempts are, in order, each keeping on-device-only + toggle-off +
+app fallback intact:
+
+1. **Capture route variants**: AudioWorklet downsampler served via a
+   custom URL scheme handler (plotarmordev's shipped route) instead
+   of ScriptProcessor; `MediaRecorder` chunks decoded in-page;
+   EC/NS/AGC off (plotarmordev ships none) vs on; larger/smaller
+   processor buffers; `navigator.audioSession` type variations.
+2. **Recognizer feeding variants**: accumulate PCM to a temp file in
+   the app group and run `SFSpeechURLRecognitionRequest` at ✓
+   (batch, like the app path) instead of streaming buffer appends;
+   16 kHz Float32 buffers instead of Int16; ar-SA first if ar-EG
+   assets are the wall.
+3. **Permission-flow variants**: prompt order/timing in the app,
+   usage-string placement, Full Access re-toggle, checking whether
+   the appex bundle ID after AltStore re-signing is what TCC keys on.
+4. **Memory variants**: tear the web view down after every dictation
+   instead of keeping it warm; attach only on mic tap (accept first-
+   tap latency); drop the level meter's chunk rate.
+5. Only after each wall is evidenced in kbTrace/diagnostics from his
+   phone would "not viable" be an honest conclusion, with the exact
+   failure per approach recorded here. Simulator unprovability is
+   not a wall: CI-green + spec-complete + device checklist is this
+   round's success bar.
+
 ### Release record
 
 TBD — filled after CI test + build runs and release publication.
