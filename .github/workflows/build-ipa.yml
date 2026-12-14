@@ -66,7 +66,7 @@ jobs:
             GCC_TREAT_WARNINGS_AS_ERRORS=NO \
             > "$RUNNER_TEMP/test.log" 2>&1
           STATUS=$?
-          grep -E "✘|error:|recorded an issue|Expectation failed" "$RUNNER_TEMP/test.log" | head -n 50
+          grep -A6 -E "✘|error:|recorded an issue|Expectation failed" "$RUNNER_TEMP/test.log" | head -n 50
           tail -n 30 "$RUNNER_TEMP/test.log"
           exit $STATUS
 
@@ -121,7 +121,7 @@ jobs:
           cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
           (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/Sayboard.ipa" Payload)
           ls -lh "$GITHUB_WORKSPACE/Sayboard.ipa"
-          unzip -l "$GITHUB_WORKSPACE/Sayboard.ipa" | grep -E 'appex/Info.plist|\.app/Info.plist'
+          unzip -l "$GITHUB_WORKSPACE/Sayboard.ipa" | grep -A6 -E 'appex/Info.plist|\.app/Info.plist'
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4

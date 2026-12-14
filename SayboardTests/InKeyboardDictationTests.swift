@@ -441,11 +441,11 @@ struct InKeyboardDictationTests {
     )
     #expect(
       DictationFinalTextPipeline.process(
-        "إزيك عامل إيه",
+        "إيه الأخبار النهاردة",
         style: .formal,
         cleanupOptions: options,
         snippets: [],
-      ) == "إزيك عامل إيه؟"
+      ) == "إيه الأخبار النهاردة؟"
     )
     let snippet = Snippet(trigger: "العنوان", replacement: "١٢ شارع النيل")
     #expect(
