@@ -52,7 +52,7 @@ jobs:
 
       - name: Run unit tests on the simulator
         run: |
-          set -o pipefail
+          set +e
           xcodebuild test \
             -project Sayboard.xcodeproj \
             -scheme Sayboard \
@@ -64,7 +64,11 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             SWIFT_TREAT_WARNINGS_AS_ERRORS=NO \
             GCC_TREAT_WARNINGS_AS_ERRORS=NO \
-            | tee "$RUNNER_TEMP/test.log" | tail -n 100
+            > "$RUNNER_TEMP/test.log" 2>&1
+          STATUS=$?
+          grep -E "✘|error:|recorded an issue|Expectation failed" "$RUNNER_TEMP/test.log" | head -n 50
+          tail -n 30 "$RUNNER_TEMP/test.log"
+          exit $STATUS
 
       - name: Archive (unsigned)
         run: |
