@@ -210,7 +210,44 @@ app fallback intact:
 
 ### Release record
 
-TBD — filled after CI test + build runs and release publication.
+Published 2026-12-14: **sayboard-ipa-20**,
+https://github.com/bola-wadee-42/Altboard/releases/tag/sayboard-ipa-20
+— BolaBoard 1.29.0 (42), `Sayboard.ipa` 10,016,107 bytes,
+SHA-256 `d98ea9fe28d1ab8184c59dc1d11a923cfd9f378e59b7857fcbcc5f0f2fe49fbc`
+(release asset re-downloaded and hash-verified against the CI
+artifact). Verified in the IPA: app `app.sayboard` 1.29.0 (42),
+appex `app.sayboard.keyboard` 1.29.0 (42) in `PlugIns/`,
+`arabic-words.txt` in both app and appex.
+
+CI: GitHub macOS queues starved all labels for hours (queued jobs
+cancelled at ~15 min with no runner); a keeper re-dispatched dead
+labels (macos-26 / 15 / 15-intel / 26-intel + Test) without
+duplicating live runs. Winning run: **Build IPA (macos-26-intel)
+49387040795** on commit `e08e136` — **395 tests in 47 suites
+passed**, then archive/sign/package in the same job. The separate
+Test (Simulator) workflow never got a runner; its coverage is the
+same suite inside the build job. Remaining queued runs were
+cancelled after the win.
+
+Fixes made on the way (minimal, each evidenced by a run):
+1. `1006210` compile fix: `WKNavigationActionPolicy` has `.cancel`,
+   not `.deny` (run 49364775047, the first job to get a runner).
+2. `e08e136` test-expectation fix: end-punctuation `؟` requires a
+   question-starter first word; «إزيك عامل إيه» gets `.` under the
+   settled cleanup rules, so the pipeline test now pins
+   «إيه الأخبار النهاردة؟» (run 49380393692: 395 tests, 1 issue).
+3. CI-only: Build IPA jobs install xcodegen only (swiftlint is
+   warning-only in `project.yml`; source-building it stalled Intel
+   runners 25+ min, xcodegen alone ~10 min), and the test step now
+   greps failing-test lines into the log instead of `tail -n 100`
+   hiding them. The parallel variant workflows
+   (build-ipa-15/intel/26intel) are still in the tree; remove them
+   in a later cleanup if the shortage eases.
+
+Not proven by CI (device-only, checklist below): capture inside
+the appex, on-device ar-EG availability, mic TCC for the extension,
+memory gates. Toggle ships default OFF; app dictation fallback
+untouched.
 
 ### Only Bola's iPhone can verify
 
