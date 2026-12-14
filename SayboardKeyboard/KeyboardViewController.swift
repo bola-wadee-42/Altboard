@@ -783,7 +783,10 @@ extension KeyboardViewController {
         hasFullAccess: self.hasFullAccess,
         hasSharedChannel: self.keyboardState.hasSharedChannel,
       )
-      if !session.start() {
+      if !session.start(
+        fieldDocumentID: self.inKeyboardField?.documentID,
+        fieldHost: self.inKeyboardField?.host,
+      ) {
         self.endInKeyboardOwnership()
       }
     case .appPath(let reason):
@@ -839,8 +842,12 @@ extension KeyboardViewController {
     if self.dictationOwner == .inKeyboard || InKeyboardDictationSession.shared.phase.isActive {
       self.adoptInKeyboardSessionIfActive()
       InKeyboardDictationSession.shared.cancel()
-      self.endInKeyboardOwnership()
-      self.insertDeferredAppearanceText()
+      // Cancel during finishing is ignored by the machine; ownership
+      // ends only when the session actually returned to idle.
+      if InKeyboardDictationSession.shared.phase == .idle {
+        self.endInKeyboardOwnership()
+        self.insertDeferredAppearanceText()
+      }
     } else {
       self.cancelDictationViaDarwin()
     }
@@ -851,7 +858,9 @@ extension KeyboardViewController {
   /// field the dictation started in — otherwise history + an honest
   /// message, never the bridge stash and never the new field.
   func handleInKeyboardDelivery(_ delivery: InKeyboardDictationSession.Delivery) {
-    let field = self.inKeyboardField
+    let field: (documentID: UUID, host: String?)? = delivery.fieldDocumentID.map {
+      (documentID: $0, host: delivery.fieldHost)
+    }
     let wasVisible = self.isKeyboardVisible
     self.endInKeyboardOwnership()
 

@@ -31,6 +31,11 @@ final class InKeyboardDictationSession {
     var text: String
     var reason: FinishReason
     var duration: TimeInterval
+    /// Field binding captured at start (B4), carried by the session
+    /// so a second view controller adopting the session still
+    /// verifies against the original field.
+    var fieldDocumentID: UUID?
+    var fieldHost: String?
   }
 
   var onPhaseChange: ((InKeyboardPhase) -> Void)?
@@ -82,10 +87,13 @@ final class InKeyboardDictationSession {
   private var reloadTask: Task<Void, Never>?
   private var reloadCount = 0
   private var reloadBudgetExhausted = false
+  private var pendingReloadAfterSession = false
+  private var fieldDocumentID: UUID?
+  private var fieldHost: String?
 
   private var didRecoverLatches = false
   private var didLogToggleState = false
-  private var lastView: UIView?
+  private weak var lastView: UIView?
 
   private init() {
     self.capture.onMessage = { [weak self] message in
@@ -182,11 +190,15 @@ final class InKeyboardDictationSession {
   private func handleWebContentTerminated() {
     KeyboardTrace.add("ikd webContentTerminated reloads=\(self.reloadCount)")
     guard self.phase == .idle else {
-      // The interruption message already finished the dictation; the
-      // reload happens on next appearance via prepare/teardown state.
-      self.reloadBudgetExhausted = true
+      // The interruption message already finished the dictation;
+      // reload once it delivers, under the same budget.
+      self.pendingReloadAfterSession = true
       return
     }
+    self.scheduleReload()
+  }
+
+  private func scheduleReload() {
     guard self.reloadCount < Self.maxReloads else {
       self.reloadBudgetExhausted = true
       let settings = SharedSettings()
@@ -293,7 +305,9 @@ final class InKeyboardDictationSession {
   /// `InKeyboardRouter`; returns false if a session is already active
   /// (double-tap guard).
   @discardableResult
-  func start() -> Bool {
+  func start(fieldDocumentID: UUID?, fieldHost: String?) -> Bool {
+    self.fieldDocumentID = fieldDocumentID
+    self.fieldHost = fieldHost
     let action = self.machine.tapStart(captureReady: self.capture.isReady)
     guard action != .none, let attempt = self.machine.phase.attempt else { return false }
     self.syncPhase()
@@ -391,8 +405,25 @@ final class InKeyboardDictationSession {
   }
 
   private func beginCapture() {
-    guard let attemptID = self.currentAttemptID else { return }
-    self.capture.start(attemptID: attemptID)
+    guard let attemptID = self.currentAttemptID, let attempt = self.machine.phase.attempt
+    else { return }
+    guard self.capture.start(attemptID: attemptID) else {
+      // Page died between route check and start: bounded wait for a
+      // reload-ready, then this tap falls back to the app path (M9)
+      // instead of stranding the starting panel.
+      self.readyWaitTask = Task { @MainActor [weak self] in
+        try? await Task.sleep(for: Self.readyWaitTimeout)
+        guard !Task.isCancelled, let self else { return }
+        guard self.machine.readyWaitTimedOut(attempt: attempt) == .fallbackToAppPath else {
+          return
+        }
+        KeyboardTrace.add("ikd fallback captureNotReady")
+        self.cleanupSession()
+        self.syncPhase()
+        self.onFallbackToAppPath?()
+      }
+      return
+    }
   }
 
   private func endAudioAndWaitForFinal(attempt: Int) {
@@ -418,10 +449,21 @@ final class InKeyboardDictationSession {
     if let attemptID = self.currentAttemptID, self.capture.isCapturing {
       self.capture.stop(attemptID: attemptID, drain: false)
     }
+    let delivery = Delivery(
+      text: text,
+      reason: reason,
+      duration: duration,
+      fieldDocumentID: self.fieldDocumentID,
+      fieldHost: self.fieldHost,
+    )
     self.cleanupSession()
     self.syncPhase()
     KeyboardTrace.add("ikd stop chars=\(text.count) reason=\(reason)")
-    self.onDelivery?(Delivery(text: text, reason: reason, duration: duration))
+    self.onDelivery?(delivery)
+    if self.pendingReloadAfterSession {
+      self.pendingReloadAfterSession = false
+      self.scheduleReload()
+    }
   }
 
   private func cleanupSession() {
@@ -433,6 +475,8 @@ final class InKeyboardDictationSession {
     self.task = nil
     self.request = nil
     self.currentAttemptID = nil
+    self.fieldDocumentID = nil
+    self.fieldHost = nil
     self.audioFormat = nil
     self.pendingChunks = []
     self.accumulator = TranscriptAccumulator()

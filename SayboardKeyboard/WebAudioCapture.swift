@@ -84,8 +84,11 @@ final class WebAudioCapture: NSObject {
   /// Begin capture for one attempt. The caller (session) owns the
   /// attempt ID; stale messages for other attempts are dropped here
   /// and again in the session.
-  func start(attemptID: String) {
-    guard self.isReady, self.activeAttemptID == nil, let webView = self.webView else { return }
+  @discardableResult
+  func start(attemptID: String) -> Bool {
+    guard self.isReady, self.activeAttemptID == nil, let webView = self.webView else {
+      return false
+    }
     self.activeAttemptID = attemptID
     self.heartbeat = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
       Task { @MainActor in
@@ -107,6 +110,7 @@ final class WebAudioCapture: NSObject {
         self?.failStart(attemptID: attemptID, reason: "start failed: \(error.localizedDescription)")
       }
     }
+    return true
   }
 
   /// Stop capture. With `drain`, JS posts any final chunk then a
