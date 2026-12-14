@@ -430,7 +430,7 @@ extension WebAudioCapture: WKUIDelegate, WKNavigationDelegate {
     // shows. Deny every navigation away from it.
     let url = navigationAction.request.url
     let isCapturePage = url == Self.baseURL || url?.absoluteString == "about:blank"
-    decisionHandler(isCapturePage ? .allow : .deny)
+    decisionHandler(isCapturePage ? .allow : .cancel)
   }
 
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
