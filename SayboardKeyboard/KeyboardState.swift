@@ -92,6 +92,17 @@ final class KeyboardState: ObservableObject {
   /// The app-Settings switches for the typing features, mirrored in refresh().
   var autocorrectEnabled = true
   var suggestionBarEnabled = true
+  /// Capture the clipboard on keyboard appearance (1.27.0): off unless he
+  /// enabled «حفظ الحافظة تلقائيًا» in the app's Settings. Off means the
+  /// pasteboard is read only when he opens the clipboard panel, so iOS
+  /// stops showing the "Allow Paste" prompt on every keyboard open.
+  var clipboardAutoCaptureEnabled = false
+  /// Generations for type-on-press character keys (1.27.0): every
+  /// text-changing press takes a new generation so a held key's
+  /// long-press variant can tell whether anything else was typed since
+  /// it went down (see CharacterKeyPress). Not @Published — it must
+  /// never trigger a render.
+  let keyPressCoordinator = KeyPressCoordinator()
   /// The last autocorrection applied, for backspace-to-undo: verified against
   /// the document context before it is honoured, so a stale record is harmless.
   var pendingAutocorrect: (original: String, replacement: String, separator: String)?
@@ -207,6 +218,7 @@ final class KeyboardState: ObservableObject {
     self.publish(\.keyboardSizeScale, self.settings.keyboardSizeScale)
     self.autocorrectEnabled = self.settings.autocorrectEnabled
     self.suggestionBarEnabled = self.settings.suggestionBarEnabled
+    self.clipboardAutoCaptureEnabled = self.settings.clipboardAutoCaptureEnabled
     self.suggestionEngine.warmUp()
     self.publish(\.snippets, self.settings.snippets.filter(\.isEnabled))
     self.checkDiskSpace()

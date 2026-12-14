@@ -223,6 +223,17 @@ struct SharedSettings {
     nonmutating set { defaults.set(newValue, forKey: SharedKey.suggestionBarEnabled) }
   }
 
+  /// Capture the clipboard into history on every keyboard appearance
+  /// (1.27.0): OFF unless he turns it on in the app's Settings →
+  /// Keyboard («حفظ الحافظة تلقائيًا»). Reading the pasteboard on
+  /// appearance is what made iOS show the "Allow Paste" prompt over and
+  /// over; with this off, capture happens only when he opens the
+  /// clipboard panel himself. See ClipboardCapturePolicy.
+  var clipboardAutoCaptureEnabled: Bool {
+    get { self.defaults.bool(forKey: SharedKey.clipboardAutoCaptureEnabled) }
+    nonmutating set { defaults.set(newValue, forKey: SharedKey.clipboardAutoCaptureEnabled) }
+  }
+
   /// His personal dictionary: words he typed that are in no word list, with how
   /// often he used them and the form he typed. See LearnedWords.
   var learnedWordEntries: [String: LearnedWordEntry] {

@@ -39,9 +39,20 @@ struct TypingKeyboardLayout: View {
       }
       .frame(maxHeight: .infinity, alignment: .top)
       .onAppear {
-        // Capture whatever he copied since the keyboard was last open (text and images).
+        // Reload the saved history. Capture whatever he copied since the
+        // keyboard was last open ONLY if he enabled «حفظ الحافظة
+        // تلقائيًا» (1.27.0): reading the pasteboard here is what made
+        // iOS show the "Allow Paste" prompt on every keyboard open.
+        // With auto-capture off, capture waits until he opens the
+        // clipboard panel himself.
         if self.keyboardState.hasFullAccess {
-          KeyboardClipboard.refresh(into: self.keyboardState)
+          KeyboardClipboard.refresh(
+            into: self.keyboardState,
+            capturePasteboard: ClipboardCapturePolicy.shouldCapture(
+              autoCaptureEnabled: self.keyboardState.clipboardAutoCaptureEnabled,
+              explicitAction: false,
+            ),
+          )
         }
       }
     }
@@ -104,25 +115,48 @@ struct TypingKeyboardLayout: View {
     return max((width - gaps) / CGFloat(max(count, 1)), 20.kbScaled)
   }
 
+  /// A letter (or punctuation-page) key. Types on touch-down (1.27.0):
+  /// the character lands the moment his finger touches the key, not
+  /// when he lifts it. The Gboard-style long-press variants (ئ under
+  /// ي, لا under ل) therefore replace the just-inserted character
+  /// instead of inserting instead of it — exactly once, and only if
+  /// nothing else was typed in between (see CharacterKeyPress).
   private func letterKey(_ letter: String, width: CGFloat) -> some View {
     let variant = self.language == .arabic ? KeyboardLayouts.arabicLongPressVariants[letter] : nil
-    return KeyButton(
-      content: .symbol(self.display(letter), fontSize: 20.kbScaled),
+    let base = self.display(letter)
+    return CharacterKeyButton(
+      symbol: base,
+      fontSize: 20.kbScaled,
       fixedWidth: width,
-      firesHaptic: true,
       fillColor: self.keyFill,
       pressedFillColor: self.keyPressedFill,
       keyHeight: Self.rowHeight,
-    ) {
-      self.typeKey(self.display(letter))
-    }
-    .onLongPressGesture(minimumDuration: 0.4) {
-      // Gboard-style variants: ئ hides under ي and لا under ل.
-      if let variant {
-        self.proxy.insertText(variant)
-        self.refreshSuggestions()
-      }
-    }
+      coordinator: self.keyboardState.keyPressCoordinator,
+      onInsert: { self.typeKey(base) },
+      onLongPressVariant: variant.map { variant in
+        { self.replaceWithVariant(base: base, variant: variant) }
+      },
+    )
+  }
+
+  /// Swap the just-inserted base character for its long-press variant.
+  /// The generation check in CharacterKeyPress already proved nothing
+  /// else was typed since touch-down; verifying the document suffix
+  /// here is the second lock — if the character before the caret is
+  /// not the base character, delete nothing.
+  private func replaceWithVariant(base: String, variant: String) {
+    guard let context = self.proxy.textBeforeInput(), context.hasSuffix(base) else { return }
+    self.proxy.deleteBackward()
+    self.proxy.insertText(variant)
+    self.refreshSuggestions()
+  }
+
+  /// Supersede any held character key: after space/return/delete/a
+  /// suggestion/emoji/snippet/clipboard insertion, a still-held key's
+  /// long-press variant must not replace anything (its character is no
+  /// longer the last thing typed).
+  private func noteTextChange() {
+    self.keyboardState.keyPressCoordinator.nextGeneration()
   }
 
   /// One typed key (a letter, or a punctuation-page key). Sentence punctuation
@@ -198,6 +232,7 @@ struct TypingKeyboardLayout: View {
   }
 
   private func tapSuggestion(_ item: String) {
+    self.noteTextChange()
     let state = self.keyboardState
     let word = state.suggestionBar.currentWord
     guard !word.isEmpty else { return }
@@ -261,8 +296,8 @@ struct TypingKeyboardLayout: View {
         fillColor: self.functionFill,
         pressedFillColor: self.keyPressedFill,
         keyHeight: Self.toolbarHeight,
-        onDeleteCharacter: { self.handleDeleteCharacter() },
-        onDeleteWord: { self.proxy.deletePreviousWord() },
+        onDeleteCharacter: { self.noteTextChange(); self.handleDeleteCharacter() },
+        onDeleteWord: { self.noteTextChange(); self.proxy.deletePreviousWord() },
         onPressEnded: { self.refreshSuggestions() },
       )
     }
@@ -303,7 +338,15 @@ struct TypingKeyboardLayout: View {
     case .emoji: self.keyboardState.showEmojiPanel = true
     case .snippets: self.keyboardState.showSnippetPanel = true
     case .clipboard:
-      KeyboardClipboard.refresh(into: self.keyboardState)
+      // His explicit action: capture now (the iOS paste prompt, if it
+      // appears, is in context — he asked for the clipboard).
+      KeyboardClipboard.refresh(
+        into: self.keyboardState,
+        capturePasteboard: ClipboardCapturePolicy.shouldCapture(
+          autoCaptureEnabled: self.keyboardState.clipboardAutoCaptureEnabled,
+          explicitAction: true,
+        ),
+      )
       self.keyboardState.showClipboardHistory = true
     }
   }
@@ -444,16 +487,19 @@ struct TypingKeyboardLayout: View {
     let keyW = self.keyWidth(count: keys.count, width: width)
     return HStack(spacing: Self.keyGap) {
       ForEach(keys, id: \.self) { key in
-        KeyButton(
-          content: .symbol(key, fontSize: 19.kbScaled),
+        CharacterKeyButton(
+          symbol: key,
+          fontSize: 19.kbScaled,
           fixedWidth: keyW,
           fillColor: self.keyFill,
           pressedFillColor: self.keyPressedFill,
           keyHeight: Self.numberRowHeight,
-        ) {
-          self.proxy.insertText(key)
-          self.refreshSuggestions()
-        }
+          coordinator: self.keyboardState.keyPressCoordinator,
+          onInsert: {
+            self.proxy.insertText(key)
+            self.refreshSuggestions()
+          },
+        )
       }
     }
   }
@@ -486,8 +532,8 @@ struct TypingKeyboardLayout: View {
               fillColor: self.functionFill,
               pressedFillColor: self.keyPressedFill,
               keyHeight: Self.rowHeight,
-              onDeleteCharacter: { self.handleDeleteCharacter() },
-              onDeleteWord: { self.proxy.deletePreviousWord() },
+              onDeleteCharacter: { self.noteTextChange(); self.handleDeleteCharacter() },
+              onDeleteWord: { self.noteTextChange(); self.proxy.deletePreviousWord() },
               onPressEnded: { self.refreshSuggestions() },
             )
           }
@@ -517,6 +563,7 @@ struct TypingKeyboardLayout: View {
       LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Self.keyGap), count: 8), spacing: Self.keyGap) {
         ForEach(KeyboardLayouts.emoji, id: \.self) { emoji in
           Button {
+            self.noteTextChange()
             self.proxy.insertText(emoji)
             self.refreshSuggestions()
           } label: {
@@ -551,6 +598,7 @@ struct TypingKeyboardLayout: View {
           LazyVStack(spacing: Self.keyGap) {
             ForEach(self.keyboardState.snippets) { snippet in
               Button {
+                self.noteTextChange()
                 self.keyboardState.showSnippetPanel = false
                 self.proxy.insertText(snippet.replacement)
                 self.refreshSuggestions()
@@ -586,7 +634,8 @@ struct TypingKeyboardLayout: View {
 
   // MARK: - Clipboard panel
 
-  /// His saved clipboard: everything copied while the keyboard is in use, newest first.
+  /// His saved clipboard: everything captured when he opens this panel (or on
+  /// keyboard appearance, only with auto-capture on — 1.27.0), newest first.
   /// Pinned items (📌) stay forever; unpinned history trims itself at 50. Tapping a text
   /// item types it; tapping an image puts it back on the system clipboard — a keyboard
   /// cannot insert an image into a text field — and says so.
@@ -597,7 +646,7 @@ struct TypingKeyboardLayout: View {
           Image(systemName: "doc.on.clipboard")
             .font(.system(size: 22.kbScaled))
             .foregroundStyle(.secondary)
-          Text("Nothing saved yet. Copy any text or screenshot while this keyboard is open and it will be kept here.")
+          Text("Nothing saved yet. Copy any text or screenshot, then open this panel and it will be kept here.")
             .font(.system(size: 13.kbScaled))
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
@@ -660,7 +709,7 @@ struct TypingKeyboardLayout: View {
 
       Button {
         ClipboardHistory.setPinned(!item.isPinned, id: item.id)
-        KeyboardClipboard.refresh(into: self.keyboardState, force: true)
+        KeyboardClipboard.refresh(into: self.keyboardState, capturePasteboard: false)
       } label: {
         Image(systemName: item.isPinned ? "pin.fill" : "pin")
           .font(.system(size: 15.kbScaled))
@@ -671,7 +720,7 @@ struct TypingKeyboardLayout: View {
 
       Button {
         ClipboardHistory.delete(id: item.id)
-        KeyboardClipboard.refresh(into: self.keyboardState, force: true)
+        KeyboardClipboard.refresh(into: self.keyboardState, capturePasteboard: false)
       } label: {
         Image(systemName: "trash")
           .font(.system(size: 15.kbScaled))
@@ -692,6 +741,7 @@ struct TypingKeyboardLayout: View {
   private func selectClipboardItem(_ item: ClipboardItem) {
     switch item.kind {
     case .text:
+      self.noteTextChange()
       self.keyboardState.showClipboardHistory = false
       if let text = item.text {
         self.proxy.insertText(text)
@@ -729,6 +779,7 @@ struct TypingKeyboardLayout: View {
       SpaceBarKey(
         useCustomSpaceBar: false,
         onSpace: {
+          self.noteTextChange()
           self.commitCurrentWord(separator: " ")
           self.proxy.insertSpace()
           self.refreshSuggestions()
@@ -745,17 +796,20 @@ struct TypingKeyboardLayout: View {
         barHeight: Self.bottomRowHeight,
       )
 
-      KeyButton(
-        content: .symbol(".", fontSize: 20.kbScaled),
+      CharacterKeyButton(
+        symbol: ".",
+        fontSize: 20.kbScaled,
         fixedWidth: 42.kbScaled,
         fillColor: self.functionFill,
         pressedFillColor: self.keyPressedFill,
         keyHeight: Self.bottomRowHeight,
-      ) {
-        self.commitCurrentWord(separator: ".")
-        self.proxy.insertText(".")
-        self.refreshSuggestions()
-      }
+        coordinator: self.keyboardState.keyPressCoordinator,
+        onInsert: {
+          self.commitCurrentWord(separator: ".")
+          self.proxy.insertText(".")
+          self.refreshSuggestions()
+        },
+      )
 
       self.returnKey
     }
@@ -764,6 +818,7 @@ struct TypingKeyboardLayout: View {
   /// The big blue circular return key from the reference screenshot.
   private var returnKey: some View {
     Button {
+      self.noteTextChange()
       self.commitCurrentWord(separator: "\n")
       self.proxy.insertText("\n")
       self.refreshSuggestions()
@@ -910,6 +965,7 @@ private struct SuggestionStripView: View {
       HStack(spacing: 2.kbScaled) {
         ForEach(KeyboardLayouts.frequentEmoji, id: \.self) { emoji in
           Button {
+            self.keyboardState.keyPressCoordinator.nextGeneration()
             self.proxy.insertText(emoji)
             self.onEmojiInserted()
           } label: {

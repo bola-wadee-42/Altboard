@@ -5,33 +5,44 @@ import UIKit
 /// pasteboard needs Full Access, so the caller only offers this when it is granted.
 enum KeyboardClipboard {
 
-  /// Until 1.24.0 this ran the full capture on EVERY keyboard appearance: it
-  /// re-encoded whatever image sat on the pasteboard to PNG (megabytes, for a
-  /// screenshot) just to discover by hash that it was already saved, and it
-  /// decoded/re-encoded the whole history inside record() even when the copied
-  /// text had not changed — main-actor work, right in the keyboard's opening
-  /// animation. The pasteboard's changeCount now gates the capture: nothing is
-  /// read or recorded until the pasteboard actually changes. `force` is for the
-  /// panel's own pin/delete actions, which change the history, not the pasteboard.
+  /// Reload the saved history into the keyboard, optionally capturing
+  /// the current pasteboard first.
+  ///
+  /// History of this function, because each version fixed the previous
+  /// one's cost: until 1.24.0 capture ran in full on EVERY keyboard
+  /// appearance (re-encoding images just to hash-compare them); 1.24.0
+  /// gated it on the pasteboard's changeCount; 1.26.0 stopped decoding
+  /// and re-encoding images, taking the encoded bytes as they are.
+  ///
+  /// 1.27.0: capture no longer runs on keyboard appearance by default.
+  /// Reading pasteboard content copied from another app makes iOS show
+  /// the "Allow Paste" prompt, and Bola saw it again and again just for
+  /// opening the keyboard after copying something. Callers now pass
+  /// `capturePasteboard` from ClipboardCapturePolicy: true only on his
+  /// explicit action (clipboard button / panel open), or on appearance
+  /// when he enabled «حفظ الحافظة تلقائيًا» in Settings. Reloading the
+  /// history — including after the panel's pin/delete actions, which
+  /// used to force a pasteboard re-read and prompt again — never reads
+  /// the pasteboard and never prompts. When capture does run, the
+  /// detection properties (hasStrings/hasImages) are checked first:
+  /// they report what is on the pasteboard without reading it, so they
+  /// never prompt; only the actual content read can, in context.
   @MainActor
-  static func refresh(into state: KeyboardState, force: Bool = false) {
-    if state.hasFullAccess {
+  static func refresh(into state: KeyboardState, capturePasteboard: Bool) {
+    if capturePasteboard, state.hasFullAccess {
       let pasteboard = UIPasteboard.general
-      if force || pasteboard.changeCount != state.lastClipboardChangeCount {
+      if pasteboard.changeCount != state.lastClipboardChangeCount {
         state.lastClipboardChangeCount = pasteboard.changeCount
-        if let text = pasteboard.string {
+        if pasteboard.hasStrings, let text = pasteboard.string {
           ClipboardHistory.record(text)
         }
-        // Screenshots and copied photos land here too: a keyboard cannot watch the
-        // pasteboard in the background, so capture happens whenever the keyboard is
-        // opened or the clipboard button is tapped.
-        //
-        // 1.26.0: take the pasteboard's encoded bytes as they are. The old
-        // path decoded the full image and re-encoded it to PNG on the main
-        // actor — for a screenshot that is a multi-megabyte bitmap plus a
-        // PNG encode, a visible hang and a memory spike inside the
-        // extension's tight jetsam budget, every time he copied a photo and
-        // opened the keyboard.
+        // Screenshots and copied photos land here too: a keyboard cannot
+        // watch the pasteboard in the background, so capture happens when
+        // he opens the clipboard panel (or on appearance, only with
+        // auto-capture on). Take the pasteboard's encoded bytes as they
+        // are (1.26.0) — decoding and PNG-re-encoding a screenshot on the
+        // main actor was a visible hang and a memory spike inside the
+        // extension's tight jetsam budget.
         if pasteboard.hasImages, let data = Self.pasteboardImageData(pasteboard) {
           ClipboardHistory.recordImage(data: data)
         }

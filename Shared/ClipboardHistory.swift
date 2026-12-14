@@ -20,11 +20,36 @@ struct ClipboardItem: Codable, Identifiable, Equatable, Sendable {
   var createdAt: Date
 }
 
+/// When the keyboard may read the pasteboard to capture into history
+/// (1.27.0). Reading pasteboard *content* copied from another app makes
+/// iOS show the "Allow Paste" prompt, and capturing on every keyboard
+/// appearance meant Bola saw that prompt again and again just for
+/// opening the keyboard after copying something. iOS offers no
+/// silent-read API, so the fix is frequency and context, not
+/// elimination: capture runs on his explicit action (tapping the
+/// clipboard button / opening the clipboard panel), where the prompt
+/// makes sense, and on keyboard appearance only if he turned on
+/// «حفظ الحافظة تلقائيًا» in the app's Settings → Keyboard (default
+/// off). Reloading the saved history never reads the pasteboard and
+/// never prompts.
+enum ClipboardCapturePolicy {
+
+  /// - Parameters:
+  ///   - autoCaptureEnabled: the app-Settings toggle (default off).
+  ///   - explicitAction: he tapped the clipboard button / opened the
+  ///     clipboard panel himself.
+  static func shouldCapture(autoCaptureEnabled: Bool, explicitAction: Bool) -> Bool {
+    explicitAction || autoCaptureEnabled
+  }
+}
+
 /// The keyboard's real clipboard history (1.23.0): everything he copies while the keyboard
 /// is in use is saved here — newest first, in the App Group so the app and the keyboard
 /// share it — and he can pin the items that must stay forever. iOS gives a keyboard no
-/// background pasteboard monitoring, so capture happens when the keyboard opens and while
-/// it is visible; that is a system limit, not an app choice. Nothing leaves the device.
+/// background pasteboard monitoring, so capture happens when he opens the clipboard
+/// panel (or on keyboard appearance, only with auto-capture on — see
+/// ClipboardCapturePolicy); that is a system limit, not an app choice. Nothing leaves
+/// the device.
 enum ClipboardHistory {
 
   static let maximumUnpinnedItems = 50

@@ -56,7 +56,7 @@ extension StandardKeyboardLayout {
           fillOnPress: true,
           firesHaptic: false,
         ) {
-          KeyboardClipboard.refresh(into: self.keyboardState)
+          KeyboardClipboard.refresh(into: self.keyboardState, capturePasteboard: true)
           self.keyboardState.showLLMActions = false
           self.keyboardState.showClipboardHistory.toggle()
         }

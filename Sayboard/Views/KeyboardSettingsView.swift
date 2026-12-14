@@ -33,6 +33,13 @@ struct KeyboardSettingsView: View {
         Text("While typing, a bar above the keyboard suggests words — Arabic from a built-in dictionary plus your own learned words, English from the system checker. Autocorrect replaces a mistyped word with the one clear correction when you type a space; words you use often are learned and never corrected. Dictation is never changed.")
       }
       Section {
+        Toggle(isOn: self.$clipboardAutoCaptureEnabled) {
+          Text(verbatim: "حفظ الحافظة تلقائيًا")
+        }
+      } footer: {
+        Text(verbatim: "لما يكون شغال، الكيبورد بيحفظ اللي نسخته في سجل الحافظة أول ما يفتح — بس iOS هيطلب منك إذن اللصق كل مرة. وهو مقفول، الحفظ بيحصل بس لما تفتح لوحة الحافظة بنفسك، ومفيش طلب إذن وانت بتكتب.")
+      }
+      Section {
         Picker("Keyboard Size", selection: self.$keyboardSizeScale) {
           Text("Compact").tag(0.85)
           Text("Standard").tag(1.0)
@@ -59,6 +66,8 @@ struct KeyboardSettingsView: View {
   private var autocorrectEnabled = true
   @AppStorage(SharedKey.suggestionBarEnabled, store: UserDefaults(suiteName: AppGroup.identifier))
   private var suggestionBarEnabled = true
+  @AppStorage(SharedKey.clipboardAutoCaptureEnabled, store: UserDefaults(suiteName: AppGroup.identifier))
+  private var clipboardAutoCaptureEnabled = false
   @AppStorage(SharedKey.keyboardSizeScale, store: UserDefaults(suiteName: AppGroup.identifier))
   private var keyboardSizeScale = 1.0
 }

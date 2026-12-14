@@ -206,6 +206,7 @@ enum SharedKey {
   static let typingModeEnabled = "typingModeEnabled"
   static let autocorrectEnabled = "autocorrectEnabled"
   static let suggestionBarEnabled = "suggestionBarEnabled"
+  static let clipboardAutoCaptureEnabled = "clipboardAutoCaptureEnabled"
   static let learnedWords = "learnedWords"
   static let modelLoaded = "modelLoaded"
 }

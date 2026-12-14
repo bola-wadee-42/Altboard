@@ -118,8 +118,14 @@ struct KeyButton: View {
     .foregroundStyle(.primary)
   }
 
-  @ViewBuilder
   private func symbolText(_ symbol: String, fontSize: CGFloat?) -> some View {
+    Self.symbolText(symbol, fontSize: fontSize)
+  }
+
+  /// Shared with CharacterKeyButton (1.27.0) so a character key renders
+  /// its glyph identically whether it types on release or on press.
+  @ViewBuilder
+  static func symbolText(_ symbol: String, fontSize: CGFloat?) -> some View {
     let size = (fontSize ?? 22).kbScaled
     if GlyphPath.canRender(symbol) {
       GlyphPath(
