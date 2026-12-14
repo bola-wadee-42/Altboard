@@ -118,6 +118,19 @@ All new logic lives in small pure Shared types with unit tests
    (`SwipeDelete` decision in `Shared/DeleteRepeat.swift`, 44 pt
    threshold, fires once per press, release does not also tap-delete;
    staged hold-delete unchanged).
+8. **Opening state pinned to Arabic letters** (Bola's report,
+   2026-12-14: switching keyboards landed on emoji first — «خليه ما
+   يفتحش صفحة الإيموجي غير لما أنا أدوس على زرارها»). Cause (b) was
+   real in code: panel state lived on `KeyboardState`, the extension
+   process survives between appearances, and `refresh()` never reset
+   it — leave the emoji panel open, dismiss, reopen, emoji page.
+   `refresh()` also restored the last-swiped language from settings.
+   Now `KeyboardState.resetForOpening()` runs on every refresh:
+   Arabic letters, no punctuation page, no emoji/clipboard/snippets/
+   tools panel, shift off (`Shared/KeyboardOpeningState.swift`, test
+   pins it). Cause (a) — Apple's own Emoji keyboard in his iOS
+   keyboard cycle — is his to remove in iOS Settings; BolaBoard's
+   panel makes it redundant.
 
 Not touched: dictation end-to-end, clipboard capture policy,
 type-on-press, Gboard order, size presets, tools panel, signature,

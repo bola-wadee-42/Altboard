@@ -177,6 +177,23 @@ struct Features128Tests {
     #expect(!SwipeDelete.shouldFire(translationX: 60, alreadyFired: false))
   }
 
+  // MARK: - Opening state
+
+  @Test
+  func `keyboard always opens on arabic letters, never a panel`() {
+    // Bola, 2026-12-14: switching to BolaBoard landed on emoji first.
+    // The emoji page (and every other panel) opens only from its
+    // button; every appearance starts here.
+    let opening = KeyboardOpeningState.initial
+    #expect(opening.typingLanguage == .arabic)
+    #expect(!opening.typingPunctuation)
+    #expect(!opening.showEmojiPanel)
+    #expect(!opening.showClipboardHistory)
+    #expect(!opening.showSnippetPanel)
+    #expect(!opening.showToolsPanel)
+    #expect(opening.shiftState == .off)
+  }
+
   // MARK: - Settings defaults
 
   @Test

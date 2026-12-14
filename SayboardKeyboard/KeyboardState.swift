@@ -218,7 +218,7 @@ final class KeyboardState: ObservableObject {
     self.publish(\.isMicrophoneAuthorized, self.settings.isMicrophoneAuthorized)
     self.publish(\.useCustomSpaceBar, self.settings.useCustomSpaceBar)
     self.publish(\.keyboardKind, self.settings.typingModeEnabled ? .typing : self.settings.keyboardKind)
-    self.publish(\.typingLanguage, self.settings.typingLanguage)
+    self.resetForOpening()
     let selectedVariant = self.settings.selectedVariant
     self.publish(\.selectedVariantSupportsTranslation, selectedVariant.supportsTranslation)
     self.publish(
@@ -251,6 +251,23 @@ final class KeyboardState: ObservableObject {
     self.suggestionEngine.warmUp()
     self.publish(\.snippets, self.settings.snippets.filter(\.isEnabled))
     self.checkDiskSpace()
+  }
+
+  /// Every appearance opens on the Arabic letters layout (1.28.0):
+  /// no panel — emoji included — is ever restored as the opening
+  /// state; panels open only from their buttons. The extension
+  /// process survives between appearances, so this reset is the only
+  /// thing standing between him and last session's emoji page.
+  func resetForOpening() {
+    let opening = KeyboardOpeningState.initial
+    self.publish(\.typingLanguage, opening.typingLanguage)
+    self.settings.typingLanguage = opening.typingLanguage
+    self.publish(\.typingPunctuation, opening.typingPunctuation)
+    self.publish(\.showEmojiPanel, opening.showEmojiPanel)
+    self.publish(\.showClipboardHistory, opening.showClipboardHistory)
+    self.publish(\.showSnippetPanel, opening.showSnippetPanel)
+    self.publish(\.showToolsPanel, opening.showToolsPanel)
+    self.publish(\.shiftState, opening.shiftState)
   }
 
   func syncModelLoading() {
