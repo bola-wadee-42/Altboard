@@ -24,7 +24,7 @@ jobs:
           xcodebuild -version
 
       - name: Install tools
-        run: brew install xcodegen swiftformat swiftlint
+        run: brew install xcodegen # swiftlint is optional in project.yml (warning only); building it from source on Intel runners stalls the job 25+ min
 
       - name: Use Release for the archive config
         run: |
