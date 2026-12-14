@@ -155,3 +155,5 @@ jobs:
           name: build-log
           path: ${{ runner.temp }}/build.log
           if-no-files-found: ignore
+
+# retry: macos-14 pool assigned a runner in ~3m, previous run lost to watcher cancel race
