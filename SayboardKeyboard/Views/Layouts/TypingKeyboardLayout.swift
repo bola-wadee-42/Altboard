@@ -630,17 +630,19 @@ struct TypingKeyboardLayout: View {
     }
   }
 
+  private var shiftIcon: String {
+    switch self.keyboardState.shiftState {
+    case .off: "shift"
+    case .oneShot: "shift.fill"
+    case .capsLock: "capslock.fill"
+    }
+  }
+
   /// Shift (1.28.0): tap arms one capital, quick double-tap locks
   /// caps, tap again releases. The icon says which state he is in.
   private var shiftKey: some View {
     KeyButton(
-      content: .systemImage(
-        switch self.keyboardState.shiftState {
-        case .off: "shift"
-        case .oneShot: "shift.fill"
-        case .capsLock: "capslock.fill"
-        },
-      ),
+      content: .systemImage(self.shiftIcon),
       fixedWidth: 44.kbScaled,
       fillOnPress: true,
       firesHaptic: false,
