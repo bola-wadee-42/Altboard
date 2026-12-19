@@ -490,6 +490,9 @@ extension KeyboardViewController {
       advanceToNextInputMode: { [weak self] in
         self?.advanceToNextInputMode()
       },
+      dismissKeyboard: { [weak self] in
+        self?.dismissKeyboard()
+      },
       openURL: { [weak self] url in
         self?.openURL(url)
       },

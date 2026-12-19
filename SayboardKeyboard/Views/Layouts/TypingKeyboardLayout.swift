@@ -361,6 +361,19 @@ struct TypingKeyboardLayout: View {
         onPressEnded: { self.refreshSuggestions() },
       )
     }
+    // 1.30.1: swipe/drag down on the toolbar dismisses the keyboard so he
+    // can see the screen. Simultaneous + a clear downward threshold, so
+    // taps, typing and long-presses are untouched.
+    .simultaneousGesture(
+      DragGesture(minimumDistance: 30)
+        .onEnded { value in
+          if value.translation.height > 60,
+             value.translation.height > abs(value.translation.width) * 1.5
+          {
+            self.proxy.dismissKeyboard()
+          }
+        }
+    )
   }
 
   /// The real mic: it knows when there is no live session yet and opens the app for it, instead of

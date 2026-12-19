@@ -91,6 +91,8 @@ struct KeyboardProxy {
   /// email/URL fields and password or one-time-code fields.
   let autocorrectSuppressed: () -> Bool
   let advanceToNextInputMode: () -> Void
+  /// Swipe-down on the toolbar dismisses the keyboard (1.30.1).
+  let dismissKeyboard: () -> Void
   let openURL: (URL) -> Void
   let startDictation: () -> Void
   let stopDictation: () -> Void
