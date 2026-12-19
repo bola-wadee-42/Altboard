@@ -107,17 +107,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: SayboardKeyboard/SayboardKeyboard.entitlements
         SWIFT_OBJC_BRIDGING_HEADER: SayboardKeyboard/SayboardKeyboard-Bridging-Header.h
         SKIP_INSTALL: true
-    # In-keyboard dictation experiment (1.29.0): weak-linked so the
-    # toggle-off cost is as small as the linker allows. Weak-linking
-    # is not lazy loading; the measured footprint delta is the gate
-    # (see INKEYBOARD_DICTATION_SPEC.md B6/M5).
-    dependencies:
-      - sdk: WebKit.framework
-        weak: true
-      - sdk: Speech.framework
-        weak: true
-      - sdk: AVFoundation.framework
-        weak: true
+    dependencies: []
     postCompileScripts:
       - script: |
           export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"

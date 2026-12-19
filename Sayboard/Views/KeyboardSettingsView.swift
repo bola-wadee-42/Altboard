@@ -1,5 +1,3 @@
-import AVFoundation
-import Speech
 import SwiftUI
 
 struct KeyboardSettingsView: View {
@@ -47,16 +45,6 @@ struct KeyboardSettingsView: View {
         Text(verbatim: "لما يكون شغال، الكيبورد بيحفظ اللي نسخته في سجل الحافظة أول ما يفتح — بس iOS هيطلب منك إذن اللصق كل مرة. وهو مقفول، الحفظ بيحصل بس لما تفتح لوحة الحافظة بنفسك، ومفيش طلب إذن وانت بتكتب.")
       }
       Section {
-        Toggle(isOn: self.$inKeyboardDictationEnabled) {
-          Text(verbatim: "الإملاء من جوه الكيبورد")
-        }
-        .onChange(of: self.inKeyboardDictationEnabled) { _, enabled in
-          self.inKeyboardToggleChanged(enabled: enabled)
-        }
-      } footer: {
-        Text(verbatim: "تجربة: الإملاء بيحصل من جوه الكيبورد نفسه من غير ما يفتح التطبيق، وعلى الموبايل بس — الصوت مش بيطلع بره. محتاج Full Access وإذن المايك والتعرف على الكلام اللي BolaBoard واخدهم أصلًا. كل مرة إملاء آخرها خمس دقايق، والنص بيتحفظ في سجل التطبيق من غير تسجيل صوتي. لو أي حاجة فشلت، دوسة المايك هتفتح التطبيق زي دلوقتي بالظبط. وهو مقفول، مفيش أي تغيير.")
-      }
-      Section {
         Picker("Keyboard Size", selection: self.$keyboardSizeScale) {
           Text("Compact").tag(0.85)
           Text("Standard").tag(1.0)
@@ -89,26 +77,4 @@ struct KeyboardSettingsView: View {
   private var clipboardAutoCaptureEnabled = false
   @AppStorage(SharedKey.keyboardSizeScale, store: UserDefaults(suiteName: AppGroup.identifier))
   private var keyboardSizeScale = 1.0
-  @AppStorage(SharedKey.inKeyboardDictationEnabled, store: UserDefaults(suiteName: AppGroup.identifier))
-  private var inKeyboardDictationEnabled = false
-
-  /// Toggling the experiment (1.29.0): any cycle clears both latches
-  /// (B6 crash guard, M7 capture-failure), and turning it on prompts
-  /// for Speech authorization here in the app if still undetermined
-  /// (M1) — the keyboard extension cannot show permission prompts.
-  private func inKeyboardToggleChanged(enabled: Bool) {
-    let settings = SharedSettings()
-    settings.inKeyboardLatchState = InKeyboardLatch.reduce(
-      settings.inKeyboardLatchState,
-      .toggleCycled,
-    )
-    settings.synchronize()
-    guard enabled else { return }
-    if SFSpeechRecognizer.authorizationStatus() == .notDetermined {
-      SFSpeechRecognizer.requestAuthorization { _ in }
-    }
-    if AVAudioApplication.shared.recordPermission == .undetermined {
-      AVAudioApplication.requestRecordPermission { _ in }
-    }
-  }
 }

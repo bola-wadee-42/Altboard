@@ -135,11 +135,18 @@ struct MicAnimatedButton: View {
     }
     if self.keyboardState.isRecording {
       self.proxy.stopDictation()
-    } else {
-      // The view controller owns the route decision (1.29.0): the
-      // in-keyboard experiment when its gates pass, otherwise the
-      // existing app-session/deep-link ladder, unchanged.
+    } else if self.keyboardState.isSessionActive, SharedSettings().modelLoaded {
       self.proxy.startDictation()
+    } else if let url = DeepLink.dictateURL {
+      let settings = SharedSettings()
+      if OperatingSystem.isHostBundleIdBroken {
+        self.proxy.resolveHost()
+      }
+      settings.keyboardRequestedDictationAt = CFAbsoluteTimeGetCurrent()
+      settings.keyboardRequestedDictation = true
+      settings.dictationSessionToken = UUID().uuidString
+      settings.synchronize()
+      self.proxy.openURL(url)
     }
   }
 

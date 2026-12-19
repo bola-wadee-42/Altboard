@@ -263,3 +263,31 @@ interruption; AirPods route; toggle off = today's app-switch exactly;
 typing feel/memory unchanged toggle-on-idle. Send Copy Diagnostics
 afterwards — the `ikd …` kbTrace lines carry the footprint numbers
 the gates above are judged by.
+
+## 1.29.1 — experiment removed from the appex (2026-12-19)
+
+Device verdict on 1.29.0 (SE 2, installed via AltStore over the
+expired copy): the keyboard flashed ~1 s and disappeared repeatedly,
+**including with the toggle off**. kbTrace: repeated `kb load`
+7–9 MB from the first open (toggle off), one `ikd attach
+avail=71MB`, then `ikd crashLatch` auto-disable — and no attach
+after the latch, yet the flashing continued toggle-off; footprint
+spiked to 22–25 MB on hide/load, well under the ~79 MB estimated
+limit. Code review found no load-path smoking gun: persisted latch
+reads are plain bools, `prepare()` does zero attach work when
+latched/off, decoders are all `try?`. What 1.29.0 did add to every
+appearance, toggle off included: weak-linked WebKit/Speech/
+AVFoundation in the appex and touching the session singleton
+(prepare/wire/adopt) in `viewWillAppear`. 1.26–1.28 were also never
+device-verified, so an older unverified change cannot be excluded.
+
+Per the pre-registered gates (typing stability outranks the
+experiment; failing a gate removes it), 1.29.1 removes in-keyboard
+dictation from the keyboard extension entirely: session/capture
+files deleted, VC/KeyboardState/mic button/settings toggle reverted
+to the 1.28.0 surface, weak-links removed, Arabic-Indic long-press
+removal kept, persisted ikd state cleared once on load, dictionary
+warm-up and supplementary-lexicon fetch deferred 0.6 s past first
+render, `kb shown` stage marker added so any recurrence is
+pinpointable from diagnostics. Shared pure ikd logic and its tests
+stay for a future re-attempt; app-switch dictation untouched.
