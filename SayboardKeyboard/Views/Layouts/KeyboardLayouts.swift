@@ -29,10 +29,19 @@ enum KeyboardLayouts {
     ["z", "x", "c", "v", "b", "n", "m"],
   ]
 
+  /// Gboard arrangement from Bola's Android screenshot (1.30.1): number row on
+  /// top (always shown), then @ # $ _ & - + ( ) /, then =\< , " ' : ؛ ! ؟ with
+  /// delete at the end of that row's line, bottom أبج ، ؟123 space . return.
+  /// Third row keeps the remaining symbols so nothing he had is lost.
   static let arabicPunctuationRows = [
-    ["،", "؛", "؟", "!", "٪", "(", ")", "[", "]", "{", "}"],
-    ["-", "_", "=", "+", "/", "\\", "|", "~", "«", "»", "…"],
-    ["@", "#", "$", "&", "*", "\"", "'", ":", ";", "<", ">"],
+    ["@", "#", "$", "_", "&", "-", "+", "(", ")", "/"],
+    ["=\\<", ",", "\"", "'", ":", "؛", "!", "؟"],
+  ]
+
+  /// Second symbols page behind the =\< key, so no symbol he had is lost.
+  static let arabicMoreSymbolsRows = [
+    ["٪", "%", "*", "~", "^", "`", "|", "\\", "[", "]"],
+    ["؟123", "{", "}", "«", "»", "…", ";", "<", ">"],
   ]
 
   static let englishPunctuationRows = [

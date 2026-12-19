@@ -323,6 +323,32 @@ struct TypingKeyboardLayout: View {
       ) {
         self.toggleToolsPanel()
       }
+      // 1.30.1: Bola asked for emoji and clipboard outside, one tap away,
+      // not buried in the tools grid.
+      KeyButton(
+        content: .systemImage("face.smiling"),
+        fixedWidth: 40.kbScaled,
+        fillOnPress: true,
+        firesHaptic: false,
+        fillColor: self.functionFill,
+        pressedFillColor: self.keyPressedFill,
+        keyHeight: Self.toolbarHeight,
+      ) {
+        self.openFromTools(.emoji)
+      }
+      if self.keyboardState.hasFullAccess {
+        KeyButton(
+          content: .systemImage("doc.on.clipboard"),
+          fixedWidth: 40.kbScaled,
+          fillOnPress: true,
+          firesHaptic: false,
+          fillColor: self.functionFill,
+          pressedFillColor: self.keyPressedFill,
+          keyHeight: Self.toolbarHeight,
+        ) {
+          self.openFromTools(.clipboard)
+        }
+      }
       Spacer(minLength: 0)
       self.micKey
       DeleteKeyButton(
@@ -367,7 +393,13 @@ struct TypingKeyboardLayout: View {
   /// Choosing a destination in the tools grid swaps the tools panel for that panel,
   /// exactly where the tools panel was — the keyboard never changes height.
   private func openFromTools(_ panel: Panel) {
+    let wasShowing = switch panel {
+    case .emoji: self.keyboardState.showEmojiPanel
+    case .snippets: self.keyboardState.showSnippetPanel
+    case .clipboard: self.keyboardState.showClipboardHistory
+    }
     self.closeAllPanels()
+    if wasShowing { return }
     switch panel {
     case .emoji: self.keyboardState.showEmojiPanel = true
     case .snippets: self.keyboardState.showSnippetPanel = true
@@ -527,12 +559,17 @@ struct TypingKeyboardLayout: View {
     }
   }
 
+  @State private var showMoreSymbols = false
+
   private func letterRows(width: CGFloat) -> some View {
+    if self.language == .arabic, self.keyboardState.typingPunctuation {
+      return AnyView(self.arabicSymbolsRows(width: width))
+    }
     let rows = KeyboardLayouts.rows(
       for: self.language,
       punctuation: self.keyboardState.typingPunctuation,
     )
-    return VStack(spacing: Self.spacing) {
+    return AnyView(VStack(spacing: Self.spacing) {
       ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
         let isLast = index == rows.count - 1
         let showsShift = isLast && self.language == .english && !self.keyboardState.typingPunctuation
@@ -555,6 +592,63 @@ struct TypingKeyboardLayout: View {
               fillColor: self.functionFill,
               pressedFillColor: self.keyPressedFill,
               keyHeight: Self.rowHeight,
+              onDeleteCharacter: { self.handleDeleteCharacter() },
+              onDeleteWord: { self.proxy.deletePreviousWord() },
+              onPressEnded: { self.refreshSuggestions() },
+            )
+          }
+        }
+      }
+    })
+  }
+
+  /// Gboard symbols page (1.30.1): two tall rows under the number row, delete
+  /// at the end of the second row, =\< opens the remaining symbols.
+  private func arabicSymbolsRows(width: CGFloat) -> some View {
+    let rows = self.showMoreSymbols
+      ? KeyboardLayouts.arabicMoreSymbolsRows
+      : KeyboardLayouts.arabicPunctuationRows
+    let tallHeight = (3 * Self.rowHeight + Self.spacing) / 2
+    return VStack(spacing: Self.spacing) {
+      ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+        let isLast = index == rows.count - 1
+        let extrasWidth = isLast ? 44.kbScaled + Self.keyGap : 0
+        let keyW = max(
+          (width - extrasWidth - CGFloat(row.count - 1) * Self.keyGap) / CGFloat(max(row.count, 1)),
+          20.kbScaled,
+        )
+        HStack(spacing: Self.keyGap) {
+          ForEach(row, id: \.self) { key in
+            if key == "=\\<" || key == "؟123" {
+              KeyButton(
+                content: .symbol(key, fontSize: 15.kbScaled),
+                fixedWidth: keyW,
+                fillOnPress: true,
+                firesHaptic: false,
+                fillColor: self.functionFill,
+                pressedFillColor: self.keyPressedFill,
+                keyHeight: tallHeight,
+              ) {
+                self.showMoreSymbols.toggle()
+              }
+            } else {
+              KeyButton(
+                content: .symbol(key, fontSize: 20.kbScaled),
+                fixedWidth: keyW,
+                fillColor: self.keyFill,
+                pressedFillColor: self.keyPressedFill,
+                keyHeight: tallHeight,
+              ) {
+                self.typeKey(key)
+              }
+            }
+          }
+          if isLast {
+            DeleteKeyButton(
+              fixedWidth: 44.kbScaled,
+              fillColor: self.functionFill,
+              pressedFillColor: self.keyPressedFill,
+              keyHeight: tallHeight,
               onDeleteCharacter: { self.handleDeleteCharacter() },
               onDeleteWord: { self.proxy.deletePreviousWord() },
               onPressEnded: { self.refreshSuggestions() },
@@ -781,7 +875,7 @@ struct TypingKeyboardLayout: View {
       KeyButton(
         content: .symbol(
           self.keyboardState.typingPunctuation
-            ? "ABC"
+            ? (self.language == .arabic ? "أبج" : "ABC")
             : (self.language == .arabic ? "؟123" : "?123"),
           fontSize: 15.kbScaled,
         ),
@@ -793,6 +887,19 @@ struct TypingKeyboardLayout: View {
         keyHeight: Self.bottomRowHeight,
       ) {
         self.keyboardState.typingPunctuation.toggle()
+        self.showMoreSymbols = false
+      }
+
+      if self.language == .arabic, self.keyboardState.typingPunctuation {
+        KeyButton(
+          content: .symbol("،", fontSize: 20.kbScaled),
+          fixedWidth: 42.kbScaled,
+          fillColor: self.functionFill,
+          pressedFillColor: self.keyPressedFill,
+          keyHeight: Self.bottomRowHeight,
+        ) {
+          self.typeKey("،")
+        }
       }
 
       SpaceBarKey(
