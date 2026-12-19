@@ -94,26 +94,26 @@ jobs:
           APP=$(find "$RUNNER_TEMP/Sayboard.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' | head -n 1)
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
-          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/Sayboard.ipa" Payload)
-          ls -lh "$GITHUB_WORKSPACE/Sayboard.ipa"
-          unzip -l "$GITHUB_WORKSPACE/Sayboard.ipa" | grep -E 'appex/Info.plist|\.app/Info.plist'
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/BolaBoard.ipa" Payload)
+          ls -lh "$GITHUB_WORKSPACE/BolaBoard.ipa"
+          unzip -l "$GITHUB_WORKSPACE/BolaBoard.ipa" | grep -E 'appex/Info.plist|\.app/Info.plist'
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Sayboard-ipa
-          path: Sayboard.ipa
+          name: BolaBoard-ipa
+          path: BolaBoard.ipa
           if-no-files-found: error
 
       - name: Publish IPA on a temporary branch
         run: |
-          cp "$GITHUB_WORKSPACE/Sayboard.ipa" "$RUNNER_TEMP/Sayboard.ipa"
+          cp "$GITHUB_WORKSPACE/BolaBoard.ipa" "$RUNNER_TEMP/BolaBoard.ipa"
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           git checkout --orphan ipa-out
           git rm -rf . -q
-          cp "$RUNNER_TEMP/Sayboard.ipa" Sayboard.ipa
-          git add Sayboard.ipa
+          cp "$RUNNER_TEMP/BolaBoard.ipa" BolaBoard.ipa
+          git add BolaBoard.ipa
           git commit -q -m "Temporary IPA"
           git push -f origin ipa-out
 
